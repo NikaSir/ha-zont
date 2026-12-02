@@ -25,7 +25,7 @@ p._hass.callService=()=>commands++;
 p._pressMode('button.test');
 p._bindWorkActionsV095({});
 assert.equal(commands,0);
-assert.deepEqual(Array.from(p._tabs(),t=>t.id),['overview','climate','zones','equipment','history']);
+assert.deepEqual(Array.from(p._tabs(),t=>t.id),['overview','climate','zones','statistics','history']);
 p._config = () => ({
  zone_entities:['climate.b'],
  zone_room_sources:{'climate.b':{temperature:'sensor.b_room',selector:'select.b_source'}},

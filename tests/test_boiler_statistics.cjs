@@ -1,0 +1,184 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+
+class Panel {
+  _load() {}
+  _render() {}
+  _bindWorkActionsV095() {}
+  _tabFromLocation() { return this.locationTab || 'overview'; }
+  disconnectedCallback() {}
+}
+const context = { customElements: { get: () => Panel }, setTimeout, clearTimeout, Date };
+for (const name of ['daily-overview.js', 'heating-detail-tabs.js', 'boiler-statistics.js']) {
+  vm.runInNewContext(fs.readFileSync('custom_components/zont_local/frontend/' + name, 'utf8'), context);
+}
+const make = () => {
+  const p = new Panel();
+  p._config = () => ({ zone_entities: [] });
+  p._hass = { states: {}, config: { time_zone: 'UTC' } };
+  p._queue = () => {};
+  p._systemOverviewV089 = () => '';
+  p._dhwStateV096 = () => null;
+  return p;
+};
+const summary = {
+  activations: 9, active_seconds: 14400, known_seconds: 72000,
+  completed_cycles: 8, short_cycles: 2, mean_cycle_seconds: 900,
+  duty_percent: 20, modulation_percent: 0, modulation_known_seconds: 3600,
+  coverage_percent: 83.3, first_observed_at: 1767312000,
+  last_observed_at: 1767398399, cycling_detected: false,
+  buckets: [{start:1767312000,end:1767315600,activations:2,known_seconds:3600}],
+};
+const response = (days = 1, stats = summary) => ({
+  days, generated_at: '2026-01-03T00:00:00Z', short_cycle_seconds: 180,
+  notification_status: 'unavailable',
+  boilers: [
+    {id:'main', name:'Основной котёл', signal_kind:'activity', source:{entity_id:'binary_sensor.main',modulation_entity_id:'sensor.modulation',online_entity_id:'binary_sensor.online'},current:{active:true,modulation:17},summary:stats,warnings:[]},
+    {id:'reserve',name:'Резервный котёл',signal_kind:null,source:{reason:'missing_activity'},current:{active:null,modulation:null},summary:{...stats,known_seconds:0,coverage_percent:0,activations:null},warnings:[]},
+  ],
+});
+const tick = () => new Promise(resolve => setImmediate(resolve));
+
+(async () => {
+  const p = make();
+  assert.deepEqual(Array.from(p._tabs(), t => t.id), ['overview','climate','zones','statistics','history']);
+  p.locationTab = 'equipment';
+  assert.equal(p._tabFromLocation(), 'statistics', 'saved Equipment links migrate to Statistics');
+  const calls = [];
+  p._hass.callWS = args => { calls.push(args); return Promise.resolve(response(args.days)); };
+  let html = p._htStatistics([]);
+  assert.match(html, /Загружа/);
+  assert.doesNotMatch(html, /Тактование не обнаружено|Штатная работа/);
+  await tick();
+  html = p._htStatistics([]);
+  assert.equal(calls.length, 1, 'rendering does not duplicate a pending or cached request');
+  assert.equal(calls[0].type, 'zont_local/boiler_statistics');
+  assert.equal(calls[0].days, 1);
+  assert.match(html, /Включения/);
+  assert.match(html, /Время активности/);
+  assert.match(html, /83,3/);
+  assert.match(html, /0\s*%/, 'measured zero modulation remains a numeric value');
+  assert.match(html, /сигнал.*пламени|пламени.*сигнал/i);
+  assert.doesNotMatch(html, /Тактование не обнаружено|Штатная работа/);
+  assert.equal((html.match(/data-equipment-section/g) || []).length, 1, 'equipment appears once');
+  assert.ok(html.indexOf('data-equipment-section') > html.indexOf('data-boiler-metrics'), 'equipment is below statistical metrics');
+  assert.ok(html.includes('data-bs-days="30"'), '30-day window remains selectable');
+
+  p.__bsBoiler = 'reserve';
+  html = p._htStatistics([]);
+  assert.match(html, /Нет данных|Недостаточно данных/);
+  assert.doesNotMatch(html, /83,3|Тактование не обнаружено|Штатная работа/);
+  assert.equal(calls.length, 1, 'both boilers are returned in one bounded request');
+
+  // An old period response must not overwrite the user-selected period.
+  const race = make(), pending = [];
+  race._hass.callWS = args => new Promise(resolve => pending.push({args,resolve}));
+  race._htStatistics([]); await tick();
+  race.__bsDays = 30; race._htStatistics([]); await tick();
+  assert.doesNotMatch(race._htStatistics([]), /83,3/, 'new period never displays old-period aggregates while loading');
+  pending[1].resolve(response(30)); await tick();
+  pending[0].resolve(response(1)); await tick();
+  assert.equal(race.__bsData.data.days, 30);
+  assert.match(race._htStatistics([]), /data-bs-days="30" aria-pressed="true"/);
+
+  // A refresh failure keeps accepted data, visibly labelled as not refreshed.
+  race._hass.callWS = () => Promise.reject(new Error('<offline>'));
+  race._load(true); race._htStatistics([]); await tick();
+  html = race._htStatistics([]);
+  assert.match(html, /Не удалось обновить/);
+  assert.match(html, /&lt;offline&gt;/);
+  assert.doesNotMatch(html, /<offline>/);
+  assert.match(html, /data-boiler-metrics/);
+
+  const stale = make(), healthy = response();
+  healthy.boilers[0].signal_kind = 'burner';
+  healthy.boilers[0].summary = {...summary,coverage_percent:100,recent_coverage_percent:100};
+  stale._hass.callWS = () => Promise.resolve(healthy);
+  stale._htStatistics([]); await tick();
+  assert.match(stale._htStatistics([]), /class="bs-note good"/, 'fresh complete burner observations support the positive status');
+  stale._hass.callWS = () => Promise.reject(new Error('offline'));
+  stale._load(true); stale._htStatistics([]); await tick();
+  html = stale._htStatistics([]);
+  assert.doesNotMatch(html, /class="bs-note good"|Сейчас активен/, 'a failed refresh cannot keep a current healthy assessment');
+  assert.match(html, /Последн|Устаревш|Не удалось обновить/);
+  const recentGap = make(), longWindow = response(30);
+  longWindow.boilers[0].signal_kind = 'burner';
+  longWindow.boilers[0].summary = {...summary,coverage_percent:99.9,recent_coverage_percent:1};
+  recentGap.__bsDays = 30;
+  recentGap._hass.callWS = () => Promise.resolve(longWindow);
+  recentGap._htStatistics([]); await tick();
+  assert.doesNotMatch(recentGap._htStatistics([]), /class="bs-note good"/, 'month coverage cannot hide missing last-hour observations');
+
+  for (const status of ['storage_error','starting']) {
+    const impaired = make(), payload = response();
+    payload.collection_status = status;
+    payload.boilers[0].signal_kind = 'burner';
+    payload.boilers[0].summary = {...summary,recent_coverage_percent:100};
+    impaired._hass.callWS = () => Promise.resolve(payload);
+    impaired._htStatistics([]); await tick();
+    assert.doesNotMatch(impaired._htStatistics([]), /class="bs-note good"/, `${status} cannot support a healthy archive assessment`);
+  }
+
+  const liveFallback = make();
+  liveFallback._hass.callWS = () => Promise.reject(new Error('not installed'));
+  const liveItems = [
+    {entry:{entity_id:'binary_sensor.main',original_name:'Основной состояние',platform:'zont_ha'},state:{state:'on',attributes:{device_class:'heat'}}},
+    {entry:{entity_id:'sensor.modulation',original_name:'Основной Модуляция',platform:'zont_ha'},state:{state:'17',attributes:{unit_of_measurement:'%'}}},
+  ];
+  liveFallback._htStatistics(liveItems); await tick();
+  html = liveFallback._htStatistics(liveItems);
+  assert.match(html, /Работа котла.*Включено/, 'existing live equipment readings survive statistics failure');
+  assert.match(html, /Модуляция.*17 %/);
+
+  const noSources = make(), unavailableSources = response();
+  unavailableSources.collection_status = 'no_sources';
+  unavailableSources.boilers[0].current = {active:null,modulation:null};
+  unavailableSources.boilers[0].summary = {...summary,known_seconds:0};
+  noSources._hass.callWS = () => Promise.resolve(unavailableSources);
+  noSources._htStatistics(liveItems); await tick();
+  html = noSources._htStatistics(liveItems).split('data-equipment-section')[1];
+  assert.match(html, /Работа котла.*Включено/, 'an accepted response without usable current sources cannot hide live activity');
+  assert.match(html, /Модуляция.*17 %/, 'an accepted response without usable modulation cannot hide its live fallback');
+
+  const selective = make(), partialLive = response();
+  partialLive.boilers[0].current.modulation = null;
+  const bothItems = [...liveItems, {
+    entry:{entity_id:'binary_sensor.reserve',original_name:'Резервный состояние',platform:'zont_ha'},
+    state:{state:'on',attributes:{device_class:'heat'}},
+  }];
+  selective._hass.callWS = () => Promise.resolve(partialLive);
+  selective._htStatistics(bothItems); await tick();
+  html = selective._htStatistics(bothItems).split('data-equipment-section')[1];
+  assert.equal((html.match(/Работа котла/g) || []).length, 1, 'only the exact activity source already rendered above is removed');
+  assert.match(html, /Модуляция.*17 %/, 'deduplication is per field, even when another field has moved above');
+  selective.__bsBoiler = 'reserve';
+  html = selective._htStatistics(bothItems).split('data-equipment-section')[1];
+  assert.equal((html.match(/Работа котла/g) || []).length, 2, 'the other boiler retains live fields that are not rendered above');
+
+  const deduplicated = make();
+  deduplicated._hass.callWS = () => Promise.resolve(response());
+  deduplicated._htStatistics(liveItems); await tick();
+  html = deduplicated._htStatistics(liveItems).split('data-equipment-section')[1];
+  assert.doesNotMatch(html, /Работа котла|Модуляция/, 'known fields relocated above are not repeated in equipment');
+
+  const partialChart = p._boilerCountChart({buckets:[{start:0,end:3600,activations:0,known_seconds:1}]},false);
+  assert.match(partialChart, /неполные|Неполные/);
+  assert.match(partialChart, /1(?:\s|&nbsp;)*с.*1(?:\s|&nbsp;)*ч/, 'partial bucket declares actual observed time');
+
+  const empty = make();
+  empty._hass.callWS = () => Promise.resolve(response(1, {...summary,activations:null,known_seconds:0,coverage_percent:0,modulation_percent:null,buckets:[]}));
+  empty._htStatistics([]); await tick();
+  html = empty._htStatistics([]);
+  assert.match(html, /Недостаточно данных/);
+  assert.doesNotMatch(html, /Тактование не обнаружено|Штатная работа/);
+
+  const unsafe = make();
+  const payload = response(); payload.boilers[0].name = '<img src=x onerror=alert(1)>';
+  unsafe._hass.callWS = () => Promise.resolve(payload);
+  unsafe._htStatistics([]); await tick();
+  html = unsafe._htStatistics([]);
+  assert.doesNotMatch(html, /<img/);
+  assert.match(html, /&lt;img/);
+  console.log('Boiler statistics UI: periods, missing data, zero values, equipment consolidation, request races and errors passed');
+})().catch(error => { console.error(error); process.exitCode = 1; });

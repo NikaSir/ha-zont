@@ -144,7 +144,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 {"id": "overview", "label": "Обзор", "icon": "mdi:home-outline"},
                 {"id": "climate", "label": "Климат", "icon": "mdi:thermometer"},
                 {"id": "zones", "label": "Зоны", "icon": "mdi:home-thermometer-outline"},
-                {"id": "equipment", "label": "Оборуд.", "icon": "mdi:water-boiler"},
+                {"id": "statistics", "label": "Статистика", "icon": "mdi:chart-bar"},
                 {
                     "id": "history",
                     "label": "История",
@@ -154,6 +154,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         },
     )
     domain_data[PANEL_REGISTERED] = True
+    from .boiler_statistics import async_setup_statistics
+
+    await async_setup_statistics(hass, entry)
     return True
 
 
@@ -162,7 +165,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     from homeassistant.components import frontend
 
     from .const import DOMAIN, PANEL_REGISTERED, PANEL_URL_PATH
+    from .boiler_statistics import async_unload_statistics
 
+    await async_unload_statistics(hass)
     domain_data = hass.data.get(DOMAIN, {})
     if domain_data.pop(PANEL_REGISTERED, False) and frontend.async_panel_exists(
         hass, PANEL_URL_PATH

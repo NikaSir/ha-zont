@@ -9,7 +9,7 @@
     {id:"overview", label:"Обзор", icon:"mdi:home-outline"},
     {id:"climate", label:"Климат", icon:"mdi:thermometer"},
     {id:"zones", label:"Зоны", icon:"mdi:home-thermometer-outline"},
-    {id:"equipment", label:"Оборуд.", icon:"mdi:water-boiler"},
+    {id:"statistics", label:"Статистика", icon:"mdi:chart-bar"},
     {id:"history", label:"История", icon:"mdi:chart-line"},
   ];
   p._tabs = () => tabs;
@@ -307,14 +307,7 @@
       if (rest.length) html += `<details><summary>Остальные зоны · ${rest.length}</summary>${rest.map(z=>this._dailyZoneRow(z)).join("")}</details>`;
       html += '<small>Δ — фактическое отличие от уставки, не аварийный порог. Режим auto не означает нагрев.</small>';
     } else if (active.id === "history") html = this._dailyHistory(items);
-    else if (active.id === "equipment") {
-      const measurements = items.filter(i=>!["button","select","number"].includes(i.entry.entity_id.split(".")[0]));
-      const groups = [["Основной котёл", /ebus|основн/i], ["Резервный котёл", /резерв|reserve/i], ["Радиаторы", /радиатор/i], ["Тёплый пол", /т[её]пл.*пол|floor/i], ["ГВС и циркуляция", /гвс|dhw|циркуляц/i]];
-      html = groups.map(([title, pattern]) => {
-        const group = measurements.filter(i=>pattern.test([i.entry.original_name,i.entry.name,i.state?.attributes?.friendly_name].filter(Boolean).join(" ")));
-        return section(title, group.map(i=>row(this._rawName(i),this._value(i),this._isProblem(i)?"Источник недоступен":"")).join("") || row(title,"Нет подтверждённых источников"));
-      }).join("");
-    } else {
+    else {
       html = this._dailyOverview(items, zones);
     }
     return `${style}<div class="daily">${html}</div>`;
