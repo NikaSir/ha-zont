@@ -19,10 +19,10 @@ async function assertFits(locator,label) {
  assert.ok(layout.scroll<=layout.width+1,label+': '+JSON.stringify(layout));
 }
 (async()=>{
- const browser=await chromium.launch({headless:true});
+ const browser=await chromium.launch({headless:true,executablePath:process.env.ZONT_CHROMIUM_EXECUTABLE});
  try {
- for(const width of [320,390,430,768]) {
-  const page=await browser.newPage({viewport:{width,height:932}});
+ for(const [width,height] of [[320,700],[390,844],[430,932],[932,430],[768,1024],[1024,768],[1440,900]]) {
+  const page=await browser.newPage({viewport:{width,height}});
   const errors=[];page.on('pageerror',e=>{errors.push(e.message);console.error('PAGE ERROR:',e.message);});
   // HA navigation uses same-origin history. about:blank has no usable pathname.
   await page.route('http://zont.test/**',route=>route.fulfill({contentType:'text/html',body:'<html><body></body></html>'}));
@@ -72,6 +72,25 @@ async function assertFits(locator,label) {
     }
     return [[{entity_id:'sensor.room',state:'22',last_changed:new Date(Date.now()-3600000).toISOString()},{entity_id:'sensor.room',state:'23',last_changed:new Date().toISOString()}]];
    };
+   panel._hass.callWS=async request=>{
+    if(request.type==='config/entity_registry/list')return panel._registry;
+    if(request.type==='config/device_registry/list')return [...panel._devices.values()];
+    if(request.type==='config/area_registry/list')return [...panel._areas.values()];
+    if(request.type!=='zont_local/boiler_statistics')throw new Error('Unexpected request '+request.type);
+    const end=Date.now()/1000,start=end-request.days*86400;
+    const summary={activations:12,active_seconds:28800,known_seconds:request.days*86400*.86,
+     completed_cycles:11,short_cycles:0,mean_cycle_seconds:2300,duty_percent:38.8,
+     modulation_percent:23.4,modulation_known_seconds:28000,coverage_percent:86,
+     cycling_detected:false,buckets:Array.from({length:request.days===1?24:request.days},(_,i)=>({
+      start:start+i*(end-start)/(request.days===1?24:request.days),end:start+(i+1)*(end-start)/(request.days===1?24:request.days),
+      activations:i%4,known_seconds:i===3?0:3600,
+     }))};
+    return {days:request.days,generated_at:new Date().toISOString(),short_cycle_seconds:180,notification_status:'unavailable',
+     boilers:[{id:'main',name:'Основной котёл',signal_kind:'activity',source:{entity_id:'binary_sensor.main',modulation_entity_id:'sensor.modulation',online_entity_id:'binary_sensor.online'},
+      current:{active:true,modulation:17},summary,warnings:[]},
+      {id:'reserve',name:'Резервный котёл',signal_kind:'activity',source:{entity_id:'binary_sensor.reserve',online_entity_id:'binary_sensor.online'},current:{active:false,modulation:null},
+       summary:{...summary,activations:0,active_seconds:0,completed_cycles:0,mean_cycle_seconds:null,duty_percent:0,modulation_percent:null},warnings:[]}]};
+   };
    panel._panel={config:{source:{platforms:['zont']},zone_entities:['climate.a','climate.b'],zone_sensors:[{entity_id:'sensor.hall_temperature',label:'Тамбур'}],heating_outlets:[{entity_id:'switch.socket_wf4',label:'Тамбур · WF4',on_below:8,off_above:10},{entity_id:'switch.socket_wf2',label:'Веранда · WF2',on_below:8,off_above:10},{entity_id:'switch.socket_wf3',label:'Веранда · WF3',on_below:8,off_above:10}]}};
    document.body.append(panel);
    window.testPanel=panel;
@@ -85,7 +104,7 @@ async function assertFits(locator,label) {
    panel.hass={...panel.hass,themes:{darkMode}};
    panel.panel={...panel.panel,config:{...panel.panel.config,integration_version:'1.9.11-beta007'}};
   },!light);
-  await title.getByText('UI v0.11.0-beta014 / 1.9.11-beta007',{exact:true}).waitFor({timeout:3000});
+  await title.getByText('UI v0.12.0-beta001 / 1.9.11-beta007',{exact:true}).waitFor({timeout:3000});
   const heading=await title.evaluate(el=>{
    const rail=el.parentElement.getBoundingClientRect(), box=el.getBoundingClientRect();
    const version=el.querySelector('small'), style=getComputedStyle(version);
@@ -242,14 +261,15 @@ async function assertFits(locator,label) {
     window.refreshButton=panel.shadowRoot.querySelector('#zont-refresh');
     window.refreshCalls=[];
     window.refreshReply=new Promise(resolve=>{window.finishRefresh=resolve;});
+    const previousWS=panel.hass.callWS;
     panel.hass={...panel.hass,services:{homeassistant:{update_entity:{}}},callService:(...args)=>{
      window.refreshCalls.push(args);
      return window.refreshReply;
-    },callWS:({type})=>Promise.resolve({
+    },callWS:request=>request.type.startsWith('config/')?Promise.resolve({
      'config/entity_registry/list':registry,
      'config/device_registry/list':[...panel._devices.values()],
      'config/area_registry/list':[...panel._areas.values()],
-    }[type])};
+    }[request.type]):previousWS(request)};
    });
    await refresh.click();
    assert.equal(await refresh.getAttribute('aria-busy'),'true');
@@ -295,7 +315,7 @@ async function assertFits(locator,label) {
   await page.evaluate(()=>{window.shellBefore=window.testPanel.shadowRoot.querySelector('.nikas-shell');window.testPanel._render();});
   assert.ok(await page.evaluate(()=>window.shellBefore===window.testPanel.shadowRoot.querySelector('.nikas-shell')),'telemetry retains shell');
   await assertFits(page.locator('zont-local-panel .overview'),'overview');
-  for(const tab of ['climate','zones','equipment','history']) {
+  for(const tab of ['climate','zones','statistics','history']) {
    await page.locator(`zont-local-panel #zont-tabs button[data-tab="${tab}"]`).click();
    const view=page.locator(`zont-local-panel .zont-work-view[data-view="${tab}"]:not([hidden])`);
    await view.locator('.ht-title').waitFor();
@@ -366,10 +386,64 @@ async function assertFits(locator,label) {
      await page.waitForFunction(()=>window.testPanel.__htHistory?.loading===false);
     }
    }
+   if(tab==='statistics'){
+    await view.locator('[data-boiler-metrics]').waitFor();
+    assert.equal(await page.locator('zont-local-panel #zont-tabs button').count(),5);
+    assert.equal(await view.locator('[data-equipment-section]').count(),1);
+    assert.equal(await view.getByText('Оборудование',{exact:true}).count(),1);
+    assert.match(await view.innerText(),/Сигнал пламени отсутствует/);
+    assert.equal(await page.locator('zont-local-panel #zont-tabs [data-tab="equipment"]').count(),0);
+    await assertFits(view,'statistics metrics');
+    const diagnostics=view.locator('[data-detail="statistics-main"]');
+    await diagnostics.locator('summary').click();
+    await page.evaluate(()=>{
+     window.statsDetails=window.testPanel.shadowRoot.querySelector('[data-detail="statistics-main"]');
+     window.testPanel._render();
+    });
+    assert.ok(await diagnostics.evaluate(node=>node.open&&node===window.statsDetails),'statistics retains open details and DOM');
+    await view.locator('[data-bs-days="7"]').click();
+    await page.waitForFunction(()=>window.testPanel.__bsData?.data?.days===7&&!window.testPanel.__bsData.loading);
+    await view.locator('[data-bs-days="30"]').click();
+    await page.waitForFunction(()=>window.testPanel.__bsData?.data?.days===30&&!window.testPanel.__bsData.loading);
+    assert.ok(await diagnostics.evaluate(node=>node.open),'period switch preserves disclosure');
+    await view.locator('[data-bs-boiler="reserve"]').click();
+    await view.locator('.bs-head').getByText('Резервный котёл',{exact:true}).waitFor();
+    await assertFits(view,'reserve statistics');
+    await view.locator('[data-bs-boiler="main"]').click();
+    await view.locator('[data-bs-days="1"]').click();
+    await page.waitForFunction(()=>window.testPanel.__bsData?.data?.days===1&&!window.testPanel.__bsData.loading);
+    const equipment=view.locator('[data-equipment-section]');
+    const scheme=equipment.locator('[data-detail="scheme"]');
+    await scheme.locator('summary').click();
+    await assertFits(view,'statistics with expanded hydraulic scheme');
+    await scheme.locator('summary').click();
+    if(width===1440){
+     await page.locator('zont-local-panel').evaluate(panel=>{panel.style.width='calc(100% - 256px)';panel.style.marginLeft='256px';});
+     const bounds=await page.locator('zont-local-panel').evaluate(panel=>{
+      const host=panel.getBoundingClientRect(),shell=panel.shadowRoot.querySelector('.nikas-shell').getBoundingClientRect();
+      return {host:[host.left,host.right],shell:[shell.left,shell.right]};
+     });
+     assert.ok(bounds.host.every((value,i)=>Math.abs(value-bounds.shell[i])<2),'statistics shell stays inside the HA sidebar host');
+     await assertFits(view,'statistics with desktop sidebar');
+     await page.locator('zont-local-panel').evaluate(panel=>{panel.style.width='100%';panel.style.marginLeft='0';});
+    }
+    if(process.env.ZONT_SCREENSHOT_DIR){
+     await diagnostics.evaluate(node=>{node.open=false;});
+     await page.locator('zont-local-panel .nikas-shell__viewport').evaluate(node=>{node.scrollTop=0;});
+     await page.screenshot({path:`${process.env.ZONT_SCREENSHOT_DIR}/statistics-${width}.png`});
+     if(width===430){
+      await equipment.evaluate(section=>{
+       const viewport=section.getRootNode().querySelector('.nikas-shell__viewport');
+       viewport.scrollTop+=section.getBoundingClientRect().top-viewport.getBoundingClientRect().top;
+      });
+      await page.screenshot({path:`${process.env.ZONT_SCREENSHOT_DIR}/equipment-${width}.png`});
+     }
+    }
+   }
   }
   assert.deepEqual(errors,[]);
   await page.close();
  }
- console.log('Browser overview: 320/390/430/768px, floor & climate data, 2+3 cards, no overflow, stable shell passed');
+ console.log('Browser: 7 phone/tablet/desktop viewports, sidebar host, all 5 tabs, statistics periods/devices, expanded equipment, no overflow and stable shell passed');
  } finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

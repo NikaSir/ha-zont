@@ -6,7 +6,26 @@
 
 ZONT Local & UI for Home Assistant.
 
-UI **0.11.0-beta014 / b042** provides five read-only tabs: Обзор, Климат, Зоны, Оборудование, История. Overview and Recorder history use ZONT for both floor temperatures. Climate uses Home Assistant room devices tagged «Датчик климата помещения». Overview shows independent NikaS connectivity and freshness icons, ZONT circuit states with animated pump indicators, and measured electric heating power. Expand diagnostics under the controller, thermostats and equipment cards. A zone card title opens the corresponding thermostat's native Home Assistant entity dialog. Updates continue from main without GitHub Releases or tags.
+UI **0.12.0-beta001 / b043** provides five read-only tabs: Обзор, Климат, Зоны, Статистика, История. Statistics replaces Equipment; equipment measurements and diagnostics appear once at the bottom of the new view. The integration collects main/reserve activity independently, retains observations across restarts, and uses available Recorder history for 24-hour, 7-day and 30-day windows. Current ZONT circuit activity is labelled as activity; exact burner ignitions require a verified flame source. Updates continue from main without GitHub Releases or tags.
+
+## Boiler statistics
+
+Statistics shows observed activations, active time, mean completed cycle, short
+cycles, activity as a percentage of known time, and time-weighted modulation.
+Unknown, unavailable, controller-offline and HA restart intervals break
+continuity. Recovery into an active state does not count as an activation.
+The interface reports actual coverage, including incomplete 30-day history.
+
+The short-cycle threshold defaults to 180 seconds and is adjustable through
+the integration options. Three consecutive complete short cycles in the last
+hour produce an in-panel warning. For circuit activity this is a warning about
+frequent circuit activation; the UI does not claim that burner cycling was
+measured. Missing flame and operating-mode sources are explicit in diagnostics.
+
+The optional notification centre is currently not called: the available centre
+contract has no boiler-condition resolution type. The panel reports whether the
+centre is unavailable or unsupported. This release adds no notification to a
+person and changes no boiler, thermostat or heating-control setting.
 
 ## Project status
 

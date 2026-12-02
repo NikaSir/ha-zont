@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.12.0-beta001
+
+- Replace Equipment with Statistics in the fourth navigation position; retain equipment measurements and diagnostics at the bottom of the same view. Legacy equipment links open Statistics.
+- Add separate main/reserve statistics for 24 hours, 7 days and 30 days: observed activations, active time, completed-cycle mean, short cycles, activity fraction and time-weighted modulation.
+- Collect and persist observations in the integration while the panel is closed, bootstrap from available Recorder history and expose data coverage and gaps.
+- Exclude reconnections and HA restarts from activation counts. Circuit activity is never labelled as verified flame or ignition; missing burner/mode sources remain explicit.
+- Add an adjustable 180-second short-cycle threshold and an in-panel frequent-activation warning. External notification delivery remains unavailable until the centre supports boiler condition resolution.
+- Frontend cache build b043.
+
 ## 0.11.0-beta014
 
 - Use six Sonoff TRV Gen2 valve entities and three garage thermostats in Zones. Restore the bathroom and switch the hall and both living-room radiators to Gen2.

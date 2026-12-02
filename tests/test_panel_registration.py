@@ -17,6 +17,17 @@ def main() -> None:
     frontend = types.ModuleType("homeassistant.components.frontend")
     panel_custom = types.ModuleType("homeassistant.components.panel_custom")
     http = types.ModuleType("homeassistant.components.http")
+    statistics = types.ModuleType("zont_local.boiler_statistics")
+    statistics_lifecycle = []
+
+    async def setup_statistics(_hass, _entry):
+        statistics_lifecycle.append("setup")
+
+    async def unload_statistics(_hass):
+        statistics_lifecycle.append("unload")
+
+    statistics.async_setup_statistics = setup_statistics
+    statistics.async_unload_statistics = unload_statistics
 
     panels = {"dashboard-zont"}
     removed: list[str] = []
@@ -51,6 +62,7 @@ def main() -> None:
             "homeassistant.components.frontend": frontend,
             "homeassistant.components.panel_custom": panel_custom,
             "homeassistant.components.http": http,
+            "zont_local.boiler_statistics": statistics,
         }
     )
 
@@ -71,10 +83,10 @@ def main() -> None:
     assert removed == ["dashboard-zont"]
     assert panel["frontend_url_path"] == "dashboard-zont"
     assert panel["webcomponent_name"] == "zont-local-panel"
-    assert panel["module_url"].endswith("?v=0.11.0-beta014&build=b042")
+    assert panel["module_url"].endswith("?v=0.12.0-beta001&build=b043")
     assert panel["sidebar_title"] == "Отопление"
     assert panel["config"]["title"] == "Отопление"
-    assert panel["config"]["integration_version"] == "0.11.0-beta014"
+    assert panel["config"]["integration_version"] == "0.12.0-beta001"
     assert panel["config"]["parent"]["path"] == "/home/overview"
     assert panel["config"]["source"]["transport"] == {
         "kind": "unknown",
@@ -82,6 +94,9 @@ def main() -> None:
         "evidence": "upstream_entities_do_not_expose_transport",
     }
     assert len(panel["config"]["tabs"]) == 5
+    assert [tab["id"] for tab in panel["config"]["tabs"]] == [
+        "overview", "climate", "zones", "statistics", "history",
+    ]
     room_sources = {
         "01": "01", "02": "02", "03": "03", "08": "08", "11_1": "11", "11_2": "11",
     }
@@ -108,6 +123,7 @@ def main() -> None:
 
     asyncio.run(zont_local.async_unload_entry(hass, object()))
     assert removed == ["dashboard-zont", "dashboard-zont"]
+    assert statistics_lifecycle == ["setup", "unload"]
     print("ZONT panel registration lifecycle passed")
 
 

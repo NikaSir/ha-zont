@@ -252,8 +252,9 @@
     };
   };
   const signalValue=item=>missing(item?.state)?'Нет данных':['on','heating','active','running'].includes(item.state.state)?'Включено':['off','idle','standby'].includes(item.state.state)?'Выключено':'Состояние неизвестно';
-  p._htEquipment=function(items){
+  p._htEquipment=function(items,{embedded=false,statisticsSources=[]}={}){
     const m=this._htEquipmentModel(items);
+    const relocated=item=>Boolean(item && statisticsSources.includes(item.entry.entity_id));
     const dhwStatus=this._dhwStateV096(items.filter(i=>/гвс|dhw/.test(ownText(i))));
     const pair=(a,b)=>'<div class="ht-values"><div><small>Подача</small><strong>'+value(a)+
       '</strong></div><div><small>Обратка</small><strong>'+value(b)+'</strong></div></div>';
@@ -266,11 +267,11 @@
       '</div>'+body+'</div>'+inlineDetail(key,diagnostics)+'</div>';
     const main=card('boiler','<span>Котёл 1</span><span class="ht-status">Основной</span>',
       '<small>Отопление и ГВС</small>'+pair(m.supply,m.ret),
-      (m.boilerActivity?line('Работа котла',signalValue(m.boilerActivity)):'')+
-      (m.burner?line('Горелка',signalValue(m.burner)):'')+line('Модуляция',value(m.modulation))+
+      (!relocated(m.boilerActivity)&&m.boilerActivity?line('Работа котла',signalValue(m.boilerActivity)):'')+
+      (!relocated(m.burner)&&m.burner?line('Горелка',signalValue(m.burner)):'')+(!relocated(m.modulation)?line('Модуляция',value(m.modulation)):'')+
       errors(/основн|main|[eе]bus/)+source('Источник подачи',m.supply)+source('Источник обратки',m.ret));
     const reserve=card('reserve-diagnostics','<span>Котёл 2</span><span class="ht-status">Резерв</span>',
-      line('Температура',value(m.reserve)),(m.reserveActivity?line('Работа котла',signalValue(m.reserveActivity)):'')+
+      line('Температура',value(m.reserve)),(!relocated(m.reserveActivity)&&m.reserveActivity?line('Работа котла',signalValue(m.reserveActivity)):'')+
       errors(/резерв|reserve/)+source('Источник температуры',m.reserve));
     const circuits=[['radiators','Радиаторы',m.radiators],['floor','Тёплый пол',m.floor]].map(([key,name,item])=>
       card(key+'-diagnostics',name,'<div class="ht-foot">'+signalValue(item)+'</div>',source('Источник состояния',item))).join('');
@@ -278,7 +279,7 @@
       line('Циркуляция',signalValue(m.circulation))+(dhwStatus?line(this._dhwSignalV096(dhwStatus)==='readiness'?'Готовность':'Состояние ГВС',esc(this._dhwStatusV096(dhwStatus))):''),
       source('Источник температуры ГВС',m.dhw)+source('Источник циркуляции',m.circulation));
     const scheme=items.length?detail('scheme','Гидравлическая схема',this._systemOverviewV089(items)):'';
-    return title('Оборудование')+main+reserve+'<div class="ht-grid">'+circuits+'</div>'+water+scheme;
+    return (embedded?'<h3 class="bs-equipment-title">Оборудование</h3>':title('Оборудование'))+main+reserve+'<div class="ht-grid">'+circuits+'</div>'+water+scheme;
   };
   p._htHistoryData=function(items){
     const days=this.__htPeriod===7?7:1, m=this._htEquipmentModel(items), {floors,metrics}=this._dailyOverviewModel(items);
@@ -326,13 +327,13 @@
     const series=id=>history.data.find(s=>s[0]?.entity_id===id)||[];
     const name={floor1:floors[0].note,floor2:floors[1].note,outside:'Уличный датчик',dhw:'Горячая вода'}[selected];
     return title('История')+controls+`<div class="ht-card ht-pad"><div class="ht-head"><span>${name}</span><span>${value(item)}</span></div>${this._htChart(series(item?.entry.entity_id),history,item?.state?.attributes?.unit_of_measurement||'°C')}</div><h3>Активность контуров</h3><div class="ht-card ht-pad">`+
-      [['Радиаторы',m.radiators],['Тёплый пол',m.floor]].map(([name,item])=>`<small>${name}</small>${this._htActivity(series(item?.entry.entity_id),history)}`).join('')+'</div>'+line('Циклы котла','Нет подтверждённого источника')+'<small>Полосы означают включение контура. Пропуски не считаются нормальной работой.</small>'+
+      [['Радиаторы',m.radiators],['Тёплый пол',m.floor]].map(([name,item])=>`<small>${name}</small>${this._htActivity(series(item?.entry.entity_id),history)}`).join('')+'</div>'+'<small>Полосы означают включение контура. Пропуски не считаются нормальной работой.</small>'+
       (history.error ? warning('Не удалось обновить историю. Показаны последние данные.') : '');
   };
   p._content=function(active,items){
     if(active.id==='overview')return baseContent.call(this,active,items);
     const zones=this._dailyZones();
-    const html=active.id==='zones'?this._htZones(zones):active.id==='equipment'?this._htEquipment(items):active.id==='history'?this._htHistory(items):this._htClimate();
+    const html=active.id==='zones'?this._htZones(zones):active.id==='statistics'?this._htStatistics(items):active.id==='history'?this._htHistory(items):this._htClimate();
     return `${styles}<div class="ht" style="padding:14px">${html}</div>`;
   };
 })();

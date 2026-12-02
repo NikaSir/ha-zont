@@ -1,5 +1,5 @@
 // GENERATED FILE. DO NOT EDIT DIRECTLY.
-// ZONT autonomous UI 0.11.0-beta014 production bundle.
+// ZONT autonomous UI 0.12.0-beta001 production bundle.
 // One active shell: zont-local-panel / NikaS shell kit v2.1.
 
 // BEGIN custom_components/zont_local/frontend/nikas-specialized-shell.js
@@ -812,8 +812,8 @@ function navigateNikasShell(path, { captureSource = false } = {}) {
 // The generic renderer is embedded above; no runtime import chain is required.
 
 const ELEMENT_NAME = "zont-local-panel";
-const UI_VERSION = "0.11.0-beta014";
-const ASSET_VERSION = "0.11.0-beta014";
+const UI_VERSION = "0.12.0-beta001";
+const ASSET_VERSION = "0.12.0-beta001";
 const ASSET_ROOT = "/zont_local_panel/assets";
 const BOILER_CASING_IMAGE = `${ASSET_ROOT}/zont-boiler-casing-v0812.webp?v=${ASSET_VERSION}`;
 const DHW_SHELL_IMAGE = `${ASSET_ROOT}/zont-dhw-shell-v0812.webp?v=${ASSET_VERSION}`;
@@ -2168,7 +2168,7 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
     {id:"overview", label:"Обзор", icon:"mdi:home-outline"},
     {id:"climate", label:"Климат", icon:"mdi:thermometer"},
     {id:"zones", label:"Зоны", icon:"mdi:home-thermometer-outline"},
-    {id:"equipment", label:"Оборуд.", icon:"mdi:water-boiler"},
+    {id:"statistics", label:"Статистика", icon:"mdi:chart-bar"},
     {id:"history", label:"История", icon:"mdi:chart-line"},
   ];
   p._tabs = () => tabs;
@@ -2466,14 +2466,7 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
       if (rest.length) html += `<details><summary>Остальные зоны · ${rest.length}</summary>${rest.map(z=>this._dailyZoneRow(z)).join("")}</details>`;
       html += '<small>Δ — фактическое отличие от уставки, не аварийный порог. Режим auto не означает нагрев.</small>';
     } else if (active.id === "history") html = this._dailyHistory(items);
-    else if (active.id === "equipment") {
-      const measurements = items.filter(i=>!["button","select","number"].includes(i.entry.entity_id.split(".")[0]));
-      const groups = [["Основной котёл", /ebus|основн/i], ["Резервный котёл", /резерв|reserve/i], ["Радиаторы", /радиатор/i], ["Тёплый пол", /т[её]пл.*пол|floor/i], ["ГВС и циркуляция", /гвс|dhw|циркуляц/i]];
-      html = groups.map(([title, pattern]) => {
-        const group = measurements.filter(i=>pattern.test([i.entry.original_name,i.entry.name,i.state?.attributes?.friendly_name].filter(Boolean).join(" ")));
-        return section(title, group.map(i=>row(this._rawName(i),this._value(i),this._isProblem(i)?"Источник недоступен":"")).join("") || row(title,"Нет подтверждённых источников"));
-      }).join("");
-    } else {
+    else {
       html = this._dailyOverview(items, zones);
     }
     return `${style}<div class="daily">${html}</div>`;
@@ -2735,8 +2728,9 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
     };
   };
   const signalValue=item=>missing(item?.state)?'Нет данных':['on','heating','active','running'].includes(item.state.state)?'Включено':['off','idle','standby'].includes(item.state.state)?'Выключено':'Состояние неизвестно';
-  p._htEquipment=function(items){
+  p._htEquipment=function(items,{embedded=false,statisticsSources=[]}={}){
     const m=this._htEquipmentModel(items);
+    const relocated=item=>Boolean(item && statisticsSources.includes(item.entry.entity_id));
     const dhwStatus=this._dhwStateV096(items.filter(i=>/гвс|dhw/.test(ownText(i))));
     const pair=(a,b)=>'<div class="ht-values"><div><small>Подача</small><strong>'+value(a)+
       '</strong></div><div><small>Обратка</small><strong>'+value(b)+'</strong></div></div>';
@@ -2749,11 +2743,11 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
       '</div>'+body+'</div>'+inlineDetail(key,diagnostics)+'</div>';
     const main=card('boiler','<span>Котёл 1</span><span class="ht-status">Основной</span>',
       '<small>Отопление и ГВС</small>'+pair(m.supply,m.ret),
-      (m.boilerActivity?line('Работа котла',signalValue(m.boilerActivity)):'')+
-      (m.burner?line('Горелка',signalValue(m.burner)):'')+line('Модуляция',value(m.modulation))+
+      (!relocated(m.boilerActivity)&&m.boilerActivity?line('Работа котла',signalValue(m.boilerActivity)):'')+
+      (!relocated(m.burner)&&m.burner?line('Горелка',signalValue(m.burner)):'')+(!relocated(m.modulation)?line('Модуляция',value(m.modulation)):'')+
       errors(/основн|main|[eе]bus/)+source('Источник подачи',m.supply)+source('Источник обратки',m.ret));
     const reserve=card('reserve-diagnostics','<span>Котёл 2</span><span class="ht-status">Резерв</span>',
-      line('Температура',value(m.reserve)),(m.reserveActivity?line('Работа котла',signalValue(m.reserveActivity)):'')+
+      line('Температура',value(m.reserve)),(!relocated(m.reserveActivity)&&m.reserveActivity?line('Работа котла',signalValue(m.reserveActivity)):'')+
       errors(/резерв|reserve/)+source('Источник температуры',m.reserve));
     const circuits=[['radiators','Радиаторы',m.radiators],['floor','Тёплый пол',m.floor]].map(([key,name,item])=>
       card(key+'-diagnostics',name,'<div class="ht-foot">'+signalValue(item)+'</div>',source('Источник состояния',item))).join('');
@@ -2761,7 +2755,7 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
       line('Циркуляция',signalValue(m.circulation))+(dhwStatus?line(this._dhwSignalV096(dhwStatus)==='readiness'?'Готовность':'Состояние ГВС',esc(this._dhwStatusV096(dhwStatus))):''),
       source('Источник температуры ГВС',m.dhw)+source('Источник циркуляции',m.circulation));
     const scheme=items.length?detail('scheme','Гидравлическая схема',this._systemOverviewV089(items)):'';
-    return title('Оборудование')+main+reserve+'<div class="ht-grid">'+circuits+'</div>'+water+scheme;
+    return (embedded?'<h3 class="bs-equipment-title">Оборудование</h3>':title('Оборудование'))+main+reserve+'<div class="ht-grid">'+circuits+'</div>'+water+scheme;
   };
   p._htHistoryData=function(items){
     const days=this.__htPeriod===7?7:1, m=this._htEquipmentModel(items), {floors,metrics}=this._dailyOverviewModel(items);
@@ -2809,14 +2803,229 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
     const series=id=>history.data.find(s=>s[0]?.entity_id===id)||[];
     const name={floor1:floors[0].note,floor2:floors[1].note,outside:'Уличный датчик',dhw:'Горячая вода'}[selected];
     return title('История')+controls+`<div class="ht-card ht-pad"><div class="ht-head"><span>${name}</span><span>${value(item)}</span></div>${this._htChart(series(item?.entry.entity_id),history,item?.state?.attributes?.unit_of_measurement||'°C')}</div><h3>Активность контуров</h3><div class="ht-card ht-pad">`+
-      [['Радиаторы',m.radiators],['Тёплый пол',m.floor]].map(([name,item])=>`<small>${name}</small>${this._htActivity(series(item?.entry.entity_id),history)}`).join('')+'</div>'+line('Циклы котла','Нет подтверждённого источника')+'<small>Полосы означают включение контура. Пропуски не считаются нормальной работой.</small>'+
+      [['Радиаторы',m.radiators],['Тёплый пол',m.floor]].map(([name,item])=>`<small>${name}</small>${this._htActivity(series(item?.entry.entity_id),history)}`).join('')+'</div>'+'<small>Полосы означают включение контура. Пропуски не считаются нормальной работой.</small>'+
       (history.error ? warning('Не удалось обновить историю. Показаны последние данные.') : '');
   };
   p._content=function(active,items){
     if(active.id==='overview')return baseContent.call(this,active,items);
     const zones=this._dailyZones();
-    const html=active.id==='zones'?this._htZones(zones):active.id==='equipment'?this._htEquipment(items):active.id==='history'?this._htHistory(items):this._htClimate();
+    const html=active.id==='zones'?this._htZones(zones):active.id==='statistics'?this._htStatistics(items):active.id==='history'?this._htHistory(items):this._htClimate();
     return `${styles}<div class="ht" style="padding:14px">${html}</div>`;
   };
 })();
 // END custom_components/zont_local/frontend/heating-detail-tabs.js
+// BEGIN custom_components/zont_local/frontend/boiler-statistics.js
+// Statistics are collected by the integration even when this panel is closed.
+(() => {
+  const p = customElements.get('zont-local-panel').prototype;
+  const esc = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+  const finite = value => typeof value === 'number' && Number.isFinite(value);
+  const number = value => finite(value) ? value.toLocaleString('ru', {maximumFractionDigits: 1}) : 'Нет данных';
+  const duration = seconds => {
+    if (!finite(seconds)) return 'Нет данных';
+    const total = Math.max(0, Math.round(seconds));
+    if (total < 60) return `${total}\u00a0с`;
+    const minutes = Math.floor(total / 60), hours = Math.floor(minutes / 60);
+    if (hours) return `${hours}\u00a0ч${minutes % 60 ? ` ${minutes % 60}\u00a0мин` : ''}`;
+    return `${minutes}\u00a0мин${total % 60 ? ` ${total % 60}\u00a0с` : ''}`;
+  };
+  const daysOf = panel => [1, 7, 30].includes(panel.__bsDays) ? panel.__bsDays : 1;
+  const styles = `<style>
+    .bs-controls{margin-top:12px}.bs-controls button{border-radius:9px;cursor:pointer}
+    .bs-controls button:focus-visible{outline:2px solid var(--primary-color);outline-offset:-2px}
+    .bs-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:17px 0 10px}
+    .bs-head strong{font-size:17px}.bs-live{font-size:12px;text-align:right;color:var(--secondary-text-color)}
+    .bs-note{border-radius:13px;padding:12px 14px;margin:10px 0;background:var(--secondary-background-color);font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+    .bs-note strong{display:block;font-weight:600}.bs-note.warn{background:color-mix(in srgb,var(--warning-color,#d78c35) 13%,var(--card-background-color))}
+    .bs-note.good{background:color-mix(in srgb,var(--success-color,#238b45) 12%,var(--card-background-color))}
+    .bs-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}
+    .bs-metric{min-width:0;border:1px solid var(--divider-color);border-radius:14px;padding:13px;background:var(--card-background-color)}
+    .bs-metric>span{display:block;font-size:12px;color:var(--secondary-text-color);line-height:1.4;min-height:34px}
+    .bs-metric>strong{display:block;font-size:23px;font-weight:600;line-height:1.25;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;margin:7px 0}
+    .bs-metric>small{display:block;font-size:12px;line-height:1.45}.bs-coverage{font-size:12px;color:var(--secondary-text-color);line-height:1.55;margin-bottom:12px}
+    .bs-chart{display:block;width:100%;height:auto}.bs-chart text{font-size:12px;fill:var(--secondary-text-color)}
+    .bs-equipment-title{font-size:20px!important;color:var(--primary-text-color)!important;margin:24px 0 12px!important}
+    .bs-equipment{border-top:1px solid var(--divider-color);margin-top:22px;padding-top:1px}
+    .bs-source{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:10px;padding:9px 0;font-size:12px;border-bottom:1px solid var(--divider-color)}
+    .bs-source:last-child{border:0}.bs-source span{color:var(--secondary-text-color)}.bs-source strong{font-weight:500;overflow-wrap:anywhere;text-align:right}
+    @container nikas-panel (max-width:359px){.bs-metrics{gap:8px}.bs-metric{padding:10px}.bs-metric>strong{font-size:20px}}
+  </style>`;
+
+  const oldTabFromLocation = p._tabFromLocation;
+  p._tabFromLocation = function() {
+    const tab = oldTabFromLocation.call(this);
+    return tab === 'equipment' || globalThis.location?.hash === '#equipment' ? 'statistics' : tab;
+  };
+  const oldLoad = p._load;
+  p._load = function(force = false) {
+    if (force) {
+      this.__bsDirty = true;
+      this.__bsGeneration = (this.__bsGeneration || 0) + 1;
+    }
+    return oldLoad.call(this, force);
+  };
+  const oldBind = p._bindWorkActionsV095;
+  p._bindWorkActionsV095 = function(view) {
+    oldBind.call(this, view);
+    if (view.__bsBound) return;
+    view.__bsBound = true;
+    view.addEventListener('click', event => {
+      const button = event.target.closest?.('button[data-bs-days],button[data-bs-boiler]');
+      if (!button || !view.contains(button)) return;
+      if (button.dataset.bsDays && [1, 7, 30].includes(Number(button.dataset.bsDays))) {
+        this.__bsDays = Number(button.dataset.bsDays);
+      }
+      if (['main', 'reserve'].includes(button.dataset.bsBoiler)) this.__bsBoiler = button.dataset.bsBoiler;
+      this._queue();
+    });
+  };
+  const oldRender = p._render;
+  p._render = function() {
+    oldRender.call(this);
+    if (this.__zontShellV095?.active === 'statistics' && !this.__bsTimer) {
+      this.__bsTimer = setTimeout(() => {
+        this.__bsTimer = null;
+        if (this.isConnected && this.__zontShellV095?.active === 'statistics') this._queue();
+      }, 60000);
+    } else if (this.__zontShellV095?.active !== 'statistics' && this.__bsTimer) {
+      clearTimeout(this.__bsTimer);
+      this.__bsTimer = null;
+    }
+  };
+  const oldDisconnect = p.disconnectedCallback;
+  p.disconnectedCallback = function() {
+    clearTimeout(this.__bsTimer);
+    this.__bsTimer = null;
+    this.__bsDirty = true;
+    this.__bsGeneration = (this.__bsGeneration || 0) + 1;
+    return oldDisconnect.call(this);
+  };
+
+  p._boilerStatisticsData = function() {
+    const days = daysOf(this), current = this.__bsData;
+    if (current?.days === days && !this.__bsDirty &&
+        (current.loading || Date.now() - current.fetchedAt < 60000)) return current;
+    this.__bsDirty = false;
+    const generation = (this.__bsGeneration || 0) + 1;
+    this.__bsGeneration = generation;
+    const accepted = current?.days === days ? current.data : null;
+    this.__bsData = {days, data: accepted, contextData: current?.data || current?.contextData,
+      loading: true, error: null, fetchedAt: 0};
+    Promise.resolve().then(() => {
+      if (!this._hass?.callWS) throw new Error('Сервис статистики недоступен');
+      return this._hass.callWS({type: 'zont_local/boiler_statistics', days});
+    }).then(data => {
+      if (this.__bsGeneration !== generation) return;
+      if (data?.days !== days || !Array.isArray(data.boilers)) throw new Error('Некорректный ответ статистики');
+      this.__bsData.data = data;
+    }).catch(error => {
+      if (this.__bsGeneration === generation) this.__bsData.error = String(error?.message || error);
+    }).finally(() => {
+      if (this.__bsGeneration !== generation) return;
+      this.__bsData.loading = false;
+      this.__bsData.fetchedAt = Date.now();
+      this._queue();
+    });
+    return this.__bsData;
+  };
+
+  p._boilerCountChart = function(summary, burner) {
+    const buckets = Array.isArray(summary?.buckets) ? summary.buckets : [];
+    if (!buckets.length || !buckets.some(b => b.known_seconds > 0)) {
+      return '<div class="bs-note" style="min-height:120px">Нет наблюдений для графика</div>';
+    }
+    const max = Math.max(1, ...buckets.map(b => finite(b.activations) ? b.activations : 0));
+    const span = 286 / buckets.length;
+    const format = at => finite(at) ? esc(new Date(at * 1000).toLocaleString('ru', {
+      day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit', timeZone:this._hass?.config?.time_zone,
+    })) : 'Нет данных';
+    const bars = buckets.map((bucket, i) => {
+      const x = 35 + span * i, width = Math.max(2, span * .68);
+      const value = bucket.known_seconds > 0 && finite(bucket.activations) ? bucket.activations : null;
+      const partial = value !== null && bucket.known_seconds < bucket.end - bucket.start - 1;
+      const height = value === null ? 3 : Math.max(1, value / max * 95);
+      const label = `${format(bucket.start)}: ${value === null ? 'нет данных' : `${value} ${burner ? 'розжигов' : 'включений'}`}. ${partial ? 'Неполные данные. ' : ''}Учтено ${duration(bucket.known_seconds)} из ${duration(bucket.end-bucket.start)}`;
+      const fill = value === null ? 'var(--secondary-text-color)' : partial ? 'var(--warning-color,#d78c35)' : 'var(--primary-color)';
+      return `<rect x="${x.toFixed(2)}" y="${(117-height).toFixed(2)}" width="${width.toFixed(2)}" height="${height.toFixed(2)}" rx="1" fill="${fill}" opacity="${value === null ? '.4' : '.85'}"><title>${label}</title></rect>`;
+    }).join('');
+    return `<svg class="bs-chart" viewBox="0 0 348 155" role="img" aria-label="${burner ? 'Розжиги' : 'Включения'} по интервалам"><title>Наблюдаемые ${burner ? 'розжиги' : 'включения'}</title><path d="M32 20 V118 H326" fill="none" stroke="var(--divider-color)"/><text x="3" y="25">${max}</text><text x="12" y="119">0</text>${bars}<text x="34" y="143">${daysOf(this) === 1 ? '24 ч' : `${daysOf(this)} дн`} назад</text><text x="325" y="143" text-anchor="end">Сейчас</text></svg><small>Оранжевые отметки — неполные интервалы; серые — нет данных. В подсказке указано время наблюдения.</small>`;
+  };
+
+  p._htStatistics = function(items) {
+    const days = daysOf(this), selected = this.__bsBoiler === 'reserve' ? 'reserve' : 'main';
+    const state = this._boilerStatisticsData(), data = state.data || state.contextData;
+    const button = (attribute, key, label, active) => `<button type="button" ${attribute}="${key}" aria-pressed="${active}">${label}</button>`;
+    const controls = '<div class="ht-pills bs-controls" aria-label="Котёл">' +
+      button('data-bs-boiler','main','Основной',selected==='main') + button('data-bs-boiler','reserve','Резервный',selected==='reserve') + '</div>' +
+      '<div class="ht-pills bs-controls" aria-label="Период">' + [[1,'24 часа'],[7,'7 дней'],[30,'30 дней']].map(([key,label]) =>
+        button('data-bs-days',key,label,days===key)).join('') + '</div>';
+    const boiler = data?.boilers?.find(b => b.id === selected);
+    const statisticsSources = [];
+    if (state.data && !state.error && boiler) {
+      if (typeof boiler.current?.active === 'boolean' && boiler.source?.entity_id) statisticsSources.push(boiler.source.entity_id);
+      if (finite(boiler.current?.modulation) && boiler.source?.modulation_entity_id) statisticsSources.push(boiler.source.modulation_entity_id);
+    }
+    const equipment = `<section class="bs-equipment" data-equipment-section>${this._htEquipment(items, {embedded:true,statisticsSources})}</section>`;
+    const base = styles + '<h2 class="ht-title">Статистика котла</h2>' + controls;
+    if (!data) {
+      return base + `<div class="bs-note" role="status">${state.error ? 'Статистика недоступна: ' + esc(state.error) : 'Загружаю статистику…'}</div>` + equipment;
+    }
+    if (!boiler) return base + '<div class="bs-note">Нет данных выбранного котла</div>' + equipment;
+    // Keep source details mounted during a period change, without presenting
+    // the previous period's aggregates under the newly selected period.
+    const s = state.data ? boiler.summary || {} : {}, burner = boiler.signal_kind === 'burner';
+    const known = finite(s.known_seconds) && s.known_seconds > 0;
+    const stale = Boolean(state.error) || !state.data;
+    const received = Date.parse(data.generated_at);
+    const stamp = Number.isFinite(received) ? new Date(received).toLocaleString('ru', {
+      day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:this._hass?.config?.time_zone,
+    }) : 'время неизвестно';
+    const live = stale ? `Последние данные: ${esc(stamp)}` : boiler.current?.active === true ? 'Сейчас активен' : boiler.current?.active === false ? 'Сейчас неактивен' : 'Текущее состояние неизвестно';
+    const kind = burner ? 'Подтверждённый сигнал горелки' : 'Активность котлового контура ZONT';
+    const collectionIssue = ['storage_error','starting'].includes(data.collection_status);
+    let status;
+    const recentCoverage = finite(s.recent_coverage_percent) ? s.recent_coverage_percent : 0;
+    if (state.error) status = '<strong>Данные не обновлены</strong>Текущее состояние по сохранённой статистике не оценивается.';
+    else if (!state.data && state.loading) status = '<strong>Загружаю статистику…</strong>Ожидаю данные выбранного периода.';
+    else if (data.collection_status === 'storage_error') status = '<strong>Ошибка сохранения статистики</strong>Наблюдения показаны, но сохранение истории пока не подтверждено.';
+    else if (data.collection_status === 'starting') status = '<strong>Сбор статистики запускается</strong>Загружаю сохранённую историю.';
+    else if (!known) status = '<strong>Недостаточно данных</strong>Статистика появится после получения достоверных наблюдений.';
+    else if (s.cycling_detected) status = `<strong>${burner ? 'Обнаружена серия коротких циклов' : 'Серия коротких включений контура'}</strong>Не менее трёх завершённых коротких включений за последний час.`;
+    else if (!burner) status = '<strong>Учёт активности контура</strong>Сигнал пламени отсутствует. Тактование горелки не оценивается.';
+    else if (recentCoverage < 95 || boiler.current?.active == null) status = '<strong>Данные за последний час неполные</strong>В известных интервалах серия коротких циклов не обнаружена.';
+    else status = '<strong>Серии коротких циклов не обнаружены</strong>Оценка по наблюдениям за последний час.';
+    const tone = state.error || data.collection_status === 'storage_error' || known && s.cycling_detected ? ' warn' : !stale && !collectionIssue && known && burner && recentCoverage >= 95 && boiler.current?.active != null ? ' good' : '';
+    const threshold = finite(data.short_cycle_seconds) ? data.short_cycle_seconds : 180;
+    const metric = (label, text, note) => `<div class="bs-metric"><span>${label}</span><strong>${text}</strong><small>${note}</small></div>`;
+    const val = key => known ? s[key] : null;
+    const metrics = '<div class="bs-metrics" data-boiler-metrics>' +
+      metric(burner ? 'Розжиги' : 'Включения', number(val('activations')), 'Наблюдаемые переходы выкл. → вкл.') +
+      metric(burner ? 'Время горения' : 'Время активности', duration(val('active_seconds')), 'В пределах выбранного периода') +
+      metric(burner ? 'Средний цикл' : 'Среднее включение', duration(val('mean_cycle_seconds')), known ? `${number(s.completed_cycles)} завершённых циклов` : 'Только завершённые циклы') +
+      metric(burner ? 'Короткие циклы' : 'Короткие включения', number(val('short_cycles')), `Продолжительность < ${duration(threshold)}`) +
+      metric('Доля активности', finite(val('duty_percent')) ? number(s.duty_percent) + ' %' : 'Нет данных', 'От времени с достоверными данными') +
+      metric('Средняя модуляция', finite(val('modulation_percent')) ? number(s.modulation_percent) + ' %' : 'Нет данных', burner ? 'С учётом времени горения' : 'С учётом времени активности') + '</div>';
+    const line = (name, value) => `<div class="bs-source"><span>${esc(name)}</span><strong>${esc(value || 'Нет данных')}</strong></div>`;
+    const source = boiler.source || {};
+    const notification = data.notification_status === 'unsupported' ? 'Центр не поддерживает события котла' : 'Центр уведомлений не подключён';
+    const diagnostics = `<details class="ht-card" data-detail="statistics-${selected}"><summary>Источники и качество данных</summary><div class="ht-detail">` +
+      line('Сигнал', kind) + line('Источник активности', source.entity_id) + line('Источник модуляции', source.modulation_entity_id) +
+      line('Доступность контроллера', source.online_entity_id) + line('Разделение отопления и ГВС', source.mode_entity_id ? 'Есть источник режима' : 'Нет подтверждённого режима горелки') +
+      line(stale ? 'Модуляция в последних данных' : 'Модуляция сейчас', finite(boiler.current?.modulation) ? number(boiler.current.modulation) + ' %' : null) +
+      line('Время с модуляцией', duration(val('modulation_known_seconds'))) +
+      line('Короткий цикл', `< ${duration(threshold)} · порог в параметрах интеграции`) +
+      line('Уведомления', notification) +
+      '<small>Состояние при запуске HA и после потери связи не считается включением. Разрывы исключены из времени наблюдения. При редком опросе короткое включение может не попасть в историю.</small></div></details>';
+    const refreshText = state.error ? `Не удалось обновить статистику: ${esc(state.error)}. ${state.data ? 'Показаны последние полученные данные.' : 'Нет данных выбранного периода.'}` :
+      state.loading ? 'Обновляю данные…' : '';
+    const refresh = `<div class="${state.error ? 'bs-note warn' : 'bs-coverage'}" role="status">${refreshText}</div>`;
+    const warnings = Array.isArray(boiler.warnings) ? boiler.warnings.filter(Boolean).map(w => `<div class="bs-note">${esc(w)}</div>`).join('') : '';
+    return base + `<div class="bs-head"><strong>${esc(boiler.name)}</strong><span class="bs-live">${live}</span></div>` +
+      `<div class="bs-note${tone}" role="status">${status}</div>` + refresh +
+      `<div class="bs-coverage">Учтено ${number(known ? s.coverage_percent : 0)} % периода · ${duration(known ? s.known_seconds : 0)} с данными</div>` + metrics +
+      `<section class="ht-card ht-pad"><div class="ht-head">${burner ? 'Розжиги' : 'Включения'} по интервалам</div>${this._boilerCountChart(s, burner)}</section>` +
+      warnings + diagnostics + equipment;
+  };
+})();
+// END custom_components/zont_local/frontend/boiler-statistics.js

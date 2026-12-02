@@ -10,5 +10,19 @@
     "abort": {
       "single_instance_allowed": "ZONT Local & UI is already configured."
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Boiler statistics",
+        "description": "A complete cycle shorter than this threshold is counted as a short cycle. This changes statistics only.",
+        "data": {
+          "short_cycle_seconds": "Short-cycle threshold (seconds)"
+        }
+      }
+    },
+    "error": {
+      "invalid_short_cycle_seconds": "Enter a whole number from 30 to 1800 seconds."
+    }
   }
 }
