@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.0-beta002
+
+- Fix boiler statistics collection when optional modulation or connectivity entities are missing.
+- Match Home Assistant state lookup behavior in regression tests.
+- Frontend cache build b044.
+
 ## 0.12.0-beta001
 
 - Replace Equipment with Statistics in the fourth navigation position; retain equipment measurements and diagnostics at the bottom of the same view. Legacy equipment links open Statistics.
