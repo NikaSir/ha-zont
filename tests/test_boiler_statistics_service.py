@@ -99,6 +99,11 @@ class FakeRecorder:
         return target(*args)
 
 
+class StrictStates(dict):
+    def get(self, entity_id, default=None):
+        return super().get(entity_id.lower(), default)
+
+
 class FakeHass:
     def __init__(self, directory):
         self.config_dir = directory
@@ -107,7 +112,7 @@ class FakeHass:
         self.state = "running"
         self.loop = asyncio.get_running_loop()
         self.bus = FakeBus()
-        self.states = {}
+        self.states = StrictStates()
         self.registry = SimpleNamespace(entities={})
         self.state_listeners, self.heartbeats, self.delayed = [], [], []
         self.tasks = set()
