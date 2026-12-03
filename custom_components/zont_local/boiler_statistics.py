@@ -178,7 +178,7 @@ def discover_sources(hass):
 def _sample(binding, states, at):
     online = _binary(states.get(binding.online_entity_id)) if binding.valid else None
     active = _binary(states.get(binding.entity_id)) if online is True else None
-    modulation = _modulation(states.get(binding.modulation_entity_id)) if active is not None else None
+    modulation = _modulation(states.get(binding.modulation_entity_id)) if active is not None and binding.modulation_entity_id else None
     return {"at": at, "active": active, "modulation": modulation, "mode": None}
 
 
@@ -478,7 +478,7 @@ class BoilerStatistics:
                 _append(samples, _gap(gaps[role]))
                 changed = True
             sample = _sample(binding, self.hass.states, at)
-            online_state = self.hass.states.get(binding.online_entity_id)
+            online_state = self.hass.states.get(binding.online_entity_id) if binding.online_entity_id else None
             if not binding.valid or _binary(online_state) is not True:
                 self._awaiting_activity[role] = True
                 self._recovery_after[role] = None
