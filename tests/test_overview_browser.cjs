@@ -1,6 +1,7 @@
 const {chromium}=require('playwright');
 const fs=require('node:fs');
 const assert=require('node:assert/strict');
+const {ui_version:uiVersion}=JSON.parse(fs.readFileSync('custom_components/zont_local/frontend/panel_manifest.json','utf8'));
 async function assertFits(locator,label) {
  const layout=await locator.evaluate(root=>{
   const bounds=root.getBoundingClientRect();
@@ -104,7 +105,7 @@ async function assertFits(locator,label) {
    panel.hass={...panel.hass,themes:{darkMode}};
    panel.panel={...panel.panel,config:{...panel.panel.config,integration_version:'1.9.11-beta007'}};
   },!light);
-  await title.getByText('UI v0.12.0-beta001 / 1.9.11-beta007',{exact:true}).waitFor({timeout:3000});
+  await title.getByText(`UI v${uiVersion} / 1.9.11-beta007`,{exact:true}).waitFor({timeout:3000});
   const heading=await title.evaluate(el=>{
    const rail=el.parentElement.getBoundingClientRect(), box=el.getBoundingClientRect();
    const version=el.querySelector('small'), style=getComputedStyle(version);
