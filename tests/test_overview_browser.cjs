@@ -20,39 +20,36 @@ async function assertFits(locator,label) {
  assert.ok(layout.scroll<=layout.width+1,label+': '+JSON.stringify(layout));
 }
 async function assertOverviewLayout(overview, hostWidth, expectStacked) {
- const metrics=overview.locator('.overview-kpi');
- assert.equal(await metrics.count(),3);
- const [indoor,outdoor,supply]=await Promise.all((await metrics.all()).map(card=>card.boundingBox()));
- assert.ok(indoor.x<outdoor.x && outdoor.x<supply.x &&
-  [outdoor,supply].every(card=>Math.abs(card.y-indoor.y)<2),
-  `three primary measurements share a row at ${hostWidth}px`);
- const telemetry=overview.locator('.overview-telemetry');
+ const telemetry=overview.locator('.overview-kpis');
  const chartPanel=overview.locator('.overview-chart-panel');
- const contoursPanel=overview.locator('.overview-contours-panel');
  const equipmentPanel=overview.locator('.overview-equipment-summary');
- const heatingPanel=overview.locator('.overview-heating-panel');
- const [readings,chart,contours,equipment,heating]=await Promise.all(
-  [telemetry,chartPanel,contoursPanel,equipmentPanel,heatingPanel].map(panel=>panel.boundingBox()));
- assert.ok(readings && chart && contours && equipment && heating);
- assert.ok(chart.y>=readings.y+readings.height-1 && Math.abs(chart.width-readings.width)<2,
-  'full-width chart sits below the readings');
- assert.ok(contours.y>=chart.y+chart.height-1 && equipment.y>=contours.y-1,
-  'equipment and contours follow the chart');
- assert.ok(heating.y>=equipment.y+equipment.height-1 && Math.abs(heating.x-equipment.x)<2,
-  'electric heating sits directly below equipment');
- const [main,reserve,dhw]=await Promise.all(
+ const [readings,chart,boilers,system,contours,heating]=await Promise.all([
+  telemetry,chartPanel,equipmentPanel,overview.locator('.overview-system-readings'),
+  overview.locator('.overview-contours-panel'),overview.locator('.overview-heating-panel'),
+ ].map(panel=>panel.boundingBox()));
+ assert.ok([readings,chart,boilers,system,contours,heating].every(Boolean));
+ const cards=telemetry.locator('.overview-label');
+ assert.deepEqual(await cards.allTextContents(),['На улице','1 этаж','2 этаж','ГВС']);
+ assert.ok(boilers.y>=readings.y+readings.height-1 && contours.y>=system.y+system.height-1);
+ const [main,reserve]=await Promise.all(
   (await equipmentPanel.locator('.overview-equipment-item').all()).map(item=>item.boundingBox()));
- assert.ok(main && reserve && dhw && main.x<reserve.x && reserve.x<dhw.x &&
-  [reserve,dhw].every(item=>Math.abs(item.y-main.y)<2),
-  `all three equipment cards stay in a row at ${hostWidth}px`);
- if(expectStacked===true) {
-  assert.ok(Math.abs(chart.x-contours.x)<2 && Math.abs(chart.width-contours.width)<2 &&
-   contours.y>=chart.y+chart.height-1,`overview sections stack at ${hostWidth}px`);
+ assert.equal(await equipmentPanel.locator('ha-icon[icon="mdi:fire"]').count(),2);
+ if(expectStacked) {
+  assert.ok(main.x<reserve.x && Math.abs(main.y-reserve.y)<2);
+  assert.ok(chart.y>=boilers.y+boilers.height-1 && system.y>=chart.y+chart.height-1);
+  assert.ok(Math.abs(chart.width-readings.width)<2 && heating.y>=contours.y+contours.height-1);
+ } else {
+  assert.ok(reserve.y>=main.y+main.height-1);
+  assert.ok([chart,system].every(panel=>Math.abs(panel.y-boilers.y)<2));
+  assert.ok(boilers.x+boilers.width<=chart.x && chart.x+chart.width<=system.x);
+  assert.ok(chart.width>readings.width*.6 && Math.abs(contours.y-heating.y)<2);
+  const cardBoxes=await Promise.all((await cards.all()).map(card=>card.boundingBox()));
+  assert.ok(cardBoxes.every((card,i)=>Math.abs(card.y-cardBoxes[0].y)<2 && (!i||card.x>cardBoxes[i-1].x)));
  }
- if(expectStacked===false) {
-  assert.ok(Math.abs(equipment.y-contours.y)<2 && equipment.x>=contours.x+contours.width-1,
-   `overview equipment and contours share a row at ${hostWidth}px`);
-  assert.ok(Math.abs(readings.height-indoor.height)<2,'all seven readings share the top row');
+ const svg=chartPanel.locator('.overview-temperature-chart');
+ if(await svg.count()){
+  assert.equal(await svg.getAttribute('preserveAspectRatio'),'none');
+  assert.ok((await svg.boundingBox()).width>chart.width*.68,'plot fills the chart column');
  }
  await assertFits(overview,`overview at ${hostWidth}px`);
 }
@@ -285,8 +282,8 @@ async function mountOverviewFixture(page,width,light) {
   await assertNavigationPlacement(panel,'auto',width>=900?'desktop':'phone');
   const journalLabel=width>=900?'Открыть журнал':'Журнал';
   assert.ok(await overview.getByRole('button',{name:journalLabel,exact:true}).isVisible());
-  const primaryCards=overview.locator('.overview-kpi');
-  for(const [label,reading] of [['В доме','23,2'],['На улице','4,5'],['Подача','46,3']]){
+  const primaryCards=overview.locator('.overview-kpis > *, .overview-system-readings > *');
+  for(const [label,reading] of [['1 этаж','23,2'],['На улице','4,5'],['Подача','46,3']]){
    const card=primaryCards.filter({has:page.getByText(label,{exact:true})});
    assert.match(await card.innerText(),new RegExp(reading+'\\s*°C'),label+' uses the live fixture sensor');
   }
@@ -308,7 +305,7 @@ async function mountOverviewFixture(page,width,light) {
   const previewURL=new URL(previewRequest.path,'http://zont.test/');
   const start=Date.parse(decodeURIComponent(previewURL.pathname.split('/').at(-1)));
   assert.equal(Date.parse(previewURL.searchParams.get('end_time'))-start,24*3600000);
-  for(const equipment of ['Котёл 1','Котёл 2','Бойлер ГВС']){
+  for(const equipment of ['Котёл 1','Котёл 2']){
    assert.ok(await overview.locator('.overview-equipment-summary').getByText(equipment,{exact:true}).isVisible());
   }
   await assertOverviewLayout(overview,width,width<900);
@@ -429,7 +426,7 @@ async function mountOverviewFixture(page,width,light) {
    assert.equal(await freshness.locator('ha-icon').getAttribute('icon'),'mdi:clock-outline');
    assert.equal(await freshness.locator('.overview-lamp-question').textContent(),'?');
    assert.equal(await rotor.evaluate(el=>getComputedStyle(el).animationName),'none');
-   const indoor=primaryCards.filter({has:page.getByText('В доме',{exact:true})});
+   const indoor=primaryCards.filter({has:page.getByText('1 этаж',{exact:true})});
    assert.doesNotMatch(await indoor.innerText(),/23,2/,'an unavailable room sensor replaces its previous value');
    await rotorBefore.dispose();
    await page.evaluate(()=>{
@@ -440,21 +437,18 @@ async function mountOverviewFixture(page,width,light) {
   assert.ok((await overview.innerText()).includes('Веранда · WF3'));
   assert.ok((await page.locator('zont-local-panel .overview').innerText()).includes('Нет связи'));
   assert.equal(await page.getByText('Вкл. ниже 8 °C · Выкл. выше 10 °C',{exact:true}).count(),3);
-  const floors=await page.locator('zont-local-panel .overview-floor').all();
-  const cards=await page.locator('zont-local-panel .overview-metric').all();
-  assert.equal(floors.length,2);
-  assert.equal(cards.length,2);
-  const floorBoxes=await Promise.all(floors.map(c=>c.boundingBox()));
-  const boxes=await Promise.all(cards.map(c=>c.boundingBox()));
-  assert.ok(Math.abs(floorBoxes[0].y-floorBoxes[1].y)<2,'floor pair shares a row');
-  if(width>=900){
-   const all=[...floorBoxes,...boxes];
-   assert.ok(all.every((box,index)=>Math.abs(box.y-all[0].y)<2 && (index===0 || box.x>all[index-1].x)),
-    'desktop secondary readings share one row in order');
-  }else{
-   assert.ok(boxes[0].y>floorBoxes[0].y && boxes.every(box=>Math.abs(box.y-boxes[0].y)<2),
-    'compact layout keeps both pairs in separate rows');
-  }
+  assert.equal(await overview.getByText('В доме',{exact:true}).count(),0);
+  assert.equal(await overview.getByText('Бойлер ГВС',{exact:true}).count(),0);
+  assert.equal(await viewMode.innerText(),'');
+  assert.ok(await viewMode.evaluate(group=>group.previousElementSibling.matches('[data-overview-history]')));
+  await page.evaluate(()=>{
+   window.outletTargets=[];
+   window.addEventListener('hass-more-info',event=>window.outletTargets.push(event.detail.entityId));
+  });
+  const outlet=overview.getByRole('button',{name:'Тамбур · WF4',exact:true});
+  await outlet.click();
+  await outlet.press('Enter');
+  assert.deepEqual(await page.evaluate(()=>window.outletTargets),['switch.socket_wf4','switch.socket_wf4']);
   const overviewDiagnostics=page.locator('zont-local-panel details[data-detail="zont-diagnostics"] > summary');
   const collapsedLayout=await overviewDiagnostics.evaluate(summary=>{
    const bounds=summary.getBoundingClientRect();
@@ -524,7 +518,7 @@ async function mountOverviewFixture(page,width,light) {
    await failure.waitFor();
    assert.equal(await page.evaluate(()=>window.refreshCalls.length),2,'missing service dispatches no request');
   }
-  await floors[1].click();
+  await overview.locator('button[data-climate-room="ilya"]').click();
   const child=page.locator('zont-local-panel details[data-climate-room="ilya"]');
   await child.waitFor();
   assert.match(await child.innerText(),/24,4 °C/);
@@ -544,7 +538,7 @@ async function mountOverviewFixture(page,width,light) {
    await assertFits(view,tab);
    if(width>=900){
     const columns=selector=>view.locator(selector).evaluate(node=>getComputedStyle(node).gridTemplateColumns.split(' ').length);
-    if(tab==='climate') assert.ok((await view.locator('.ht-climate-row').first().boundingBox()).height<=45);
+    if(tab==='climate') assert.equal(await columns('.ht-climate'),2);
     if(tab==='zones') assert.equal(await columns('.ht-zone-group'),3);
     if(tab==='history') {
      await view.locator('.ht-history-body').waitFor();

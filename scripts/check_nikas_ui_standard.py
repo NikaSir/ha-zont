@@ -305,14 +305,10 @@ def main() -> None:
         "connection freshness states drift",
     )
 
-    equipment_row = config.get("domain_layout", {}).get("overview_equipment_row", {})
-    require(equipment_row.get("required") is True, "overview equipment row must be mandatory")
-    require(equipment_row.get("columns") == 3, "overview equipment row must contain three columns")
-    require(
-        equipment_row.get("order") == ["Котёл 1", "Котёл 2", "Бойлер ГВС"],
-        "overview equipment order must be boilers first, then DHW",
-    )
-    require(equipment_row.get("phone_wrap") is False, "DHW must not wrap below the boilers on phones")
+    overview_boilers = config.get("domain_layout", {}).get("overview_boilers", {})
+    require(overview_boilers.get("desktop_position") == "left_of_chart", "desktop boilers precede the chart")
+    require(overview_boilers.get("phone_columns") == 2, "phone boilers share a row")
+    require(overview_boilers.get("order") == ["Котёл 1", "Котёл 2"], "overview boiler order drift")
     for marker in (
         "grid-template-columns:minmax(0,.92fr) minmax(0,.92fr) minmax(0,1.16fr)!important",
         ".z82-dhw-card{grid-column:auto!important}",

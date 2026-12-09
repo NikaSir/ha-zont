@@ -52,6 +52,12 @@ assert.equal(roomZone.current,null,'missing room sensor must not fall back to va
 assert.equal(roomZone.uncertain,true);
 assert.equal(roomZone.sourceNote,'Внешний датчик');
 assert.equal(roomZone.sourceWarning,false);
+assert.equal(roomZone.usesInternalSensor,false);
+p._hass.states['select.b_source'].state='local_temperature';
+p._hass.states['sensor.b_room'].state='19.5';
+[roomZone]=p._dailyZones();
+assert.equal(roomZone.usesInternalSensor,true);
+assert.equal(roomZone.current,19.5,'internal control mode does not change the displayed room sensor');
 console.log('Daily overview: zones and read-only checks passed');
 const measured = (id,name,value,unit='°C') => ({entry:{entity_id:id,original_name:name},state:{state:value,attributes:{friendly_name:name,unit_of_measurement:unit}}});
 const fixture = [measured('sensor.internet','Погода из интернета','4'),measured('sensor.street','Уличный датчик','4.5'),measured('sensor.room','Гостиная (t°)','23.2'),measured('sensor.child','Детская 1','22.9'),measured('sensor.water','eBUS Основной №2 t° ГВС','45'),measured('sensor.pressure','Теплоноситель','1.9','bar'),measured('binary_sensor.floor','Тёплый пол','on','')];
@@ -77,7 +83,7 @@ const overview=p._dailyOverview([...fixture,signal],[]);
 assert.match(p._dailyOverview([...fixture,signal],[{missing:false,uncertain:false,sourceWarning:true}]), /Есть замечания · Зон для проверки: 1/);
 assert.match(overview,/<h2>Контуры<\/h2>/);
 assert.match(overview,/Нет сигнала нагрева/);
-const nodeRow = (html, name) => html.split('<div class="overview-node ').find(row => row.includes(`<strong>${name}</strong>`)) || '';
+const nodeRow = (html, name) => html.split('<div class="overview-node ').find(row => row.includes(`<strong>${name}</strong>`) || row.includes(`>${name}</button></strong>`)) || '';
 for(const [name,tone,status,pump] of [
  ['Тёплый пол','is-on','Включено','Насос · Включён по данным ZONT'],
  ['Радиаторы','is-off','Выключено','Насос · Выключен по данным ZONT'],
@@ -93,8 +99,9 @@ const radiatorFault=measured('binary_sensor.radiator_pump_fault','Ошибка �
 radiatorFault.state.attributes.device_class='problem';
 assert.equal(p._dailyOverviewModel([radiatorFault]).nodes.length,0,'a pump fault does not indicate operation');
 assert.ok(nodeRow(p._dailyOverview([...fixture,signal,radiatorFault],[]),'Радиаторы').startsWith('is-off'),'a fault does not obscure the circuit signal');
-assert.equal((overview.match(/class="overview-kpi"/g)||[]).length,3);
-assert.equal((overview.match(/class="overview-metric"/g)||[]).length,2);
+assert.equal((overview.match(/class="overview-metric"/g)||[]).length,4);
+assert.doesNotMatch(overview,/В доме|Бойлер ГВС/);
+assert.equal((overview.match(/icon="mdi:fire"/g)||[]).length,2);
 assert.equal((overview.match(/data-climate-room=/g)||[]).length,2);
 assert.match(overview,/overview-lamp online[^>]*aria-label="Связь · ZONT на связи"[^]*?<ha-icon icon="mdi:cloud"/);
 assert.match(overview,/overview-lamp current[^>]*aria-label="Свежесть · Данные в HA актуальны"[^]*?<ha-icon icon="mdi:check-circle-outline"/);

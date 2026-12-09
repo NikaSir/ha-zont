@@ -29,6 +29,8 @@
     .ht-climate-head span:not(:first-child),.ht-climate-row .ht-reading{text-align:end}
     .ht-climate-row strong{font-weight:550;overflow-wrap:anywhere}
     .ht-climate-row .ht-reading{font-variant-numeric:tabular-nums;font-weight:500;font-size:13px}
+    .ht-climate-reading-label{display:none}
+    .ht-zone-source{display:block;min-block-size:1.45em}
     .ht-climate>details+details{border-top:1px solid var(--divider-color)}
     .ht{padding:14px}
     .ht-zone-group,.ht-equipment-cards,.ht-history-body,.ht-history-activity,.ht-filters{display:contents}
@@ -47,7 +49,18 @@
     .nikas-shell[data-zont-header="wide"] :is(.ht-zone-group,.ht-equipment-cards,.ht-history-body,.ht-filters){
       display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:start;
     }
-    .nikas-shell[data-zont-header="wide"] .ht-zone-group{grid-template-columns:repeat(3,minmax(0,1fr))}
+    .nikas-shell[data-zont-header="wide"] .ht-climate-head{display:none}
+    .nikas-shell[data-zont-header="wide"] .ht-climate{
+      display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;align-items:start;
+      background:transparent;border:0;
+    }
+    .nikas-shell[data-zont-header="wide"] .ht-climate>details{
+      min-width:0;background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:10px;
+    }
+    .nikas-shell[data-zont-header="wide"] .ht-climate-reading-label{display:block;font-weight:400}
+    .nikas-shell[data-zont-header="wide"] .ht-zone-group{grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
+    .nikas-shell[data-zont-header="wide"] .ht-zone-group>.ht-card{display:flex;flex-direction:column}
+    .nikas-shell[data-zont-header="wide"] .ht-zone-group .ht-pad{flex:1}
     .nikas-shell[data-zont-header="wide"] .ht-history-body{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
     .nikas-shell[data-zont-header="wide"] .ht-history-activity{display:block}
     .nikas-shell[data-zont-header="wide"] .ht-history-activity h3{margin-top:0}
@@ -173,8 +186,8 @@
         (source.states.temperature.length>1||source.states.humidity.length>1 ? '<small>Несколько показаний одного типа. Проверьте сущности устройства.</small>' : '')
         : '<small>Несколько устройств с ярлыком. Оставьте один основной датчик для помещения.</small>';
       return '<details data-detail="room-'+esc(area.area_id)+'"'+(target?' data-climate-room="'+target+'"':'')+
-        '><summary class="ht-climate-row"><strong>'+esc(name)+'</strong><span class="ht-reading">'+asReading(temp)+
-        '</span><span class="ht-reading">'+asReading(humidity)+'</span></summary><div class="ht-detail">'+note+'</div></details>';
+        '><summary class="ht-climate-row"><strong>'+esc(name)+'</strong><span class="ht-reading"><small class="ht-climate-reading-label">Темп.</small>'+asReading(temp)+
+        '</span><span class="ht-reading"><small class="ht-climate-reading-label">Влажн.</small>'+asReading(humidity)+'</span></summary><div class="ht-detail">'+note+'</div></details>';
     }).join('');
     return intro+'<div class="ht-climate-head"><span>Помещение</span><span>Темп.</span><span>Влажн.</span></div><div class="ht-card ht-climate">'+cards+'</div>';
   };
@@ -208,8 +221,8 @@
   };
   p._htZoneCard=function(zone,windowStates){
     const delta=zone.delta===null?'Отклонение неизвестно':zone.delta===0?'Температура у цели':`${zone.delta<0?'Ниже':'Выше'} цели на ${fmt(Math.abs(zone.delta))} °C`;
-    const source=zone.roomTemperatureEntity?'<small>Датчик комнаты</small>':'';
-    const sourceWarning=zone.sourceWarning?`<div class="ht-foot"><span class="ht-heating">${esc(zone.sourceNote)}</span></div>`:'';
+    const source=zone.roomTemperatureEntity?'Датчик комнаты':'';
+    const mode=zone.usesInternalSensor?'Внутренний датчик':zone.sourceWarning?'Проверить датчик':'';
     const diagnostic=line('Статус термоголовки',esc(zone.missing?'Нет связи':zone.action))+
       line('Источник температуры в карточке',esc(zone.roomTemperatureEntity||'Термоголовка'))+
       (zone.sourceNote?line('Режим датчика термоголовки',esc(zone.sourceNote)):'')+line('Сущность',esc(zone.id));
@@ -217,9 +230,9 @@
     return '<div class="ht-card" data-zone="'+entityId+'"><div class="ht-pad"><div class="ht-head">'+
       '<button type="button" class="ht-zone-title" data-ht-zone-entity="'+entityId+'">'+esc(this._htZoneName(zone))+
       '</button><span class="ht-status '+(zone.active?'ht-heating':'')+'">'+esc(zone.action)+'</span></div><div class="ht-values"><div><small>Сейчас</small><strong>'+
-      fmt(zone.current)+(zone.current===null?'':' <em>°C</em>')+'</strong>'+source+'</div><div><small>Цель</small><strong>'+
-      fmt(zone.target)+(zone.target===null?'':' <em>°C</em>')+'</strong></div></div><div class="ht-foot ht-zone-foot"><span>'+
-      esc(zone.uncertain?'Часть данных не передаётся · '+delta:delta)+'</span>'+windowIcon(windowStates)+'</div>'+sourceWarning+'</div>'+inlineDetail('zone-'+zone.id,diagnostic)+'</div>';
+      fmt(zone.current)+(zone.current===null?'':' <em>°C</em>')+'</strong><small class="ht-zone-source">'+source+'</small></div><div><small>Цель</small><strong>'+
+      fmt(zone.target)+(zone.target===null?'':' <em>°C</em>')+'</strong><small class="ht-zone-source" title="'+esc(zone.sourceNote||'')+'">'+mode+'</small></div></div><div class="ht-foot ht-zone-foot"><span>'+
+      esc(zone.uncertain?'Часть данных не передаётся · '+delta:delta)+'</span>'+windowIcon(windowStates)+'</div></div>'+inlineDetail('zone-'+zone.id,diagnostic)+'</div>';
   };
   p._htZones=function(zones){
     const active=zones.filter(z=>z.active&&!z.missing);
