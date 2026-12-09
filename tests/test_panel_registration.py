@@ -83,10 +83,10 @@ def main() -> None:
     assert removed == ["dashboard-zont"]
     assert panel["frontend_url_path"] == "dashboard-zont"
     assert panel["webcomponent_name"] == "zont-local-panel"
-    assert panel["module_url"].endswith("?v=0.12.0-beta003&build=b045")
+    assert panel["module_url"].endswith("?v=0.12.0-beta004&build=b046")
     assert panel["sidebar_title"] == "Отопление"
     assert panel["config"]["title"] == "Отопление"
-    assert panel["config"]["integration_version"] == "0.12.0-beta003"
+    assert panel["config"]["integration_version"] == "0.12.0-beta004"
     assert panel["config"]["parent"]["path"] == "/home/overview"
     assert panel["config"]["source"]["transport"] == {
         "kind": "unknown",

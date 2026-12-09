@@ -491,8 +491,8 @@
 // The generic renderer is embedded above; no runtime import chain is required.
 
 const ELEMENT_NAME = "zont-local-panel";
-const UI_VERSION = "0.12.0-beta003";
-const ASSET_VERSION = "0.12.0-beta003";
+const UI_VERSION = "0.12.0-beta004";
+const ASSET_VERSION = "0.12.0-beta004";
 const ASSET_ROOT = "/zont_local_panel/assets";
 const BOILER_CASING_IMAGE = `${ASSET_ROOT}/zont-boiler-casing-v0812.webp?v=${ASSET_VERSION}`;
 const DHW_SHELL_IMAGE = `${ASSET_ROOT}/zont-dhw-shell-v0812.webp?v=${ASSET_VERSION}`;
@@ -1296,6 +1296,17 @@ function installV095() {
   const DOUBLE_TAP_GAP = 380;
   const CLICK_GUARD_MS = 420;
   const ZOOM_KEY = "nikas:panel-transform:v2:zont:panel";
+  const VIEW_MODE_KEY = "nikas:zont:view-mode";
+  const VIEW_MODES = ["auto", "phone", "desktop"];
+  const DESKTOP_PANEL_WIDTH = 900;
+
+  const readViewMode = () => {
+    try {
+      const saved = localStorage.getItem(VIEW_MODE_KEY);
+      if (VIEW_MODES.includes(saved)) return saved;
+    } catch (_error) { /* Storage is optional. */ }
+    return "auto";
+  };
 
   const clamp = (value, minimum, maximum) => Math.min(maximum, Math.max(minimum, value));
   const finite = (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
@@ -1415,9 +1426,12 @@ function installV095() {
           viewport: this.__zontShellV095.viewport,
         });
       }
+      this.__zontShellV095.applyViewLayout();
+      this._installZoomV095();
       return this.__zontShellV095;
     }
 
+    this._zontViewMode ??= readViewMode();
     domainRender.call(this);
     const root = this.shadowRoot;
     const frame = root?.querySelector("[data-zont-domain-frame]");
@@ -1433,7 +1447,19 @@ function installV095() {
       .zont-viewport.zoomed .zont-stage{position:absolute;inset-block-start:0;inset-inline:0;margin-inline:auto}
       .zont-work-view{inline-size:min(100%,980px);min-block-size:100%;margin:0 auto}
       .zont-work-view[hidden]{display:none!important}
+      .nikas-shell[data-zont-view="phone"] .zont-work-view{max-inline-size:520px}
+      .nikas-shell[data-zont-layout="desktop"]{
+        grid-template-areas:"header" "tabs" "viewport";
+        grid-template-rows:calc(60px + env(safe-area-inset-top,0px)) 64px minmax(0,1fr);
+      }
+      .nikas-shell[data-zont-layout="desktop"] .nikas-shell__tabs{
+        padding-block-end:6px;border-top:0;border-bottom:1px solid var(--divider-color,#dfe3e8);box-shadow:none;
+      }
+      .nikas-shell[data-zont-layout="desktop"] .zont-stage{padding-block-end:calc(20px + env(safe-area-inset-bottom,0px))}
+      .nikas-shell.zont-wide[data-zont-layout="desktop"] .nikas-shell__tab{flex-direction:row;gap:7px;padding:4px 8px}
+      .nikas-shell.zont-wide[data-zont-layout="desktop"] .nikas-shell__tab small{flex:0 1 auto}
       .zont-scale-status{position:absolute;z-index:90;inset-inline-start:50%;inset-block-end:calc(76px + env(safe-area-inset-bottom,0px));transform:translate(-50%,10px);opacity:0;pointer-events:none;padding:9px 14px;border-radius:999px;background:rgba(20,27,34,.88);color:#fff;font-size:13px;font-weight:720;white-space:nowrap;transition:opacity .14s ease,transform .14s ease}
+      .nikas-shell[data-zont-layout="desktop"] .zont-scale-status{inset-block-end:calc(12px + env(safe-area-inset-bottom,0px))}
       .zont-scale-status.visible{opacity:1;transform:translate(-50%,0)}
       #zont-refresh[data-phase="busy"] ha-icon{animation:zont-refresh-spin 900ms linear infinite}
       #zont-refresh[data-phase="success"] ha-icon{color:#43a047}
@@ -1500,6 +1526,26 @@ function installV095() {
     const viewport = shell.querySelector("#zont-work");
     const stage = shell.querySelector("#zont-stage");
     const nav = shell.querySelector("#zont-tabs");
+    const scaleStatus = shell.querySelector("#zont-scale-status");
+    const applyViewLayout = () => {
+      const wide = shell.clientWidth >= DESKTOP_PANEL_WIDTH;
+      const mode = this._zontViewMode;
+      const layout = mode === "auto" ? (wide ? "desktop" : "phone") : mode;
+      shell.classList.toggle("zont-wide", wide);
+      shell.dataset.zontView = mode;
+      if (shell.dataset.zontLayout === layout) return;
+      shell.dataset.zontLayout = layout;
+      const focusedTab = nav.contains(root.activeElement) ? root.activeElement : null;
+      shell.insertBefore(nav, layout === "desktop" ? viewport : scaleStatus);
+      focusedTab?.focus({ preventScroll: true });
+    };
+    shell.addEventListener("change", (event) => {
+      const control = event.target;
+      if (control?.id !== "zont-view-mode" || !VIEW_MODES.includes(control.value)) return;
+      this._zontViewMode = control.value;
+      try { localStorage.setItem(VIEW_MODE_KEY, control.value); } catch (_error) { /* Apply for this session. */ }
+      applyViewLayout();
+    });
     const initialView = document.createElement("div");
     initialView.className = "zont-work-view";
     initialView.dataset.view = active.id;
@@ -1542,9 +1588,11 @@ function installV095() {
       versionCaption: shell.querySelector("#zont-versions"),
       refreshStatus: shell.querySelector(".zont-refresh-status"),
       navButtons,
+      applyViewLayout,
       views: new Map([[active.id, initialView]]),
       active: active.id,
     };
+    applyViewLayout();
     this._bindWorkActionsV095(initialView);
     this._installZoomV095();
     this.__zontBoundaryCleanupV095 = createNikasShellScrollBoundaryGuard({ host: this, viewport });
@@ -1569,7 +1617,7 @@ function installV095() {
 
   ElementClass.prototype._render = function renderV095() {
     let shell = this.__zontShellV095;
-    if (!shell?.shell?.isConnected) shell = this._mountNikasShellV095();
+    if (!shell?.shell?.isConnected || !this.__zontBoundaryCleanupV095) shell = this._mountNikasShellV095();
     if (!shell) return;
     const integrationVersion = this._config().integration_version;
     const versions = `UI v${UI_VERSION} / ${integrationVersion || "—"}`;
@@ -1796,7 +1844,10 @@ function installV095() {
     viewport.addEventListener("touchcancel", touchCancel, { capture: true, passive: false });
     viewport.addEventListener("click", clickGuard, true);
     viewport.addEventListener("contextmenu", clickGuard, true);
-    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(() => apply(true)) : null;
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(() => {
+      shell.applyViewLayout();
+      apply(true);
+    }) : null;
     observer?.observe(viewport);
     observer?.observe(stage);
 

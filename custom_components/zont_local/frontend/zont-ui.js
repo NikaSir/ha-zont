@@ -1,5 +1,5 @@
 // GENERATED FILE. DO NOT EDIT DIRECTLY.
-// ZONT autonomous UI 0.12.0-beta003 production bundle.
+// ZONT autonomous UI 0.12.0-beta004 production bundle.
 // One active shell: zont-local-panel / NikaS shell kit v2.1.
 
 // BEGIN custom_components/zont_local/frontend/nikas-specialized-shell.js
@@ -812,8 +812,8 @@ function navigateNikasShell(path, { captureSource = false } = {}) {
 // The generic renderer is embedded above; no runtime import chain is required.
 
 const ELEMENT_NAME = "zont-local-panel";
-const UI_VERSION = "0.12.0-beta003";
-const ASSET_VERSION = "0.12.0-beta003";
+const UI_VERSION = "0.12.0-beta004";
+const ASSET_VERSION = "0.12.0-beta004";
 const ASSET_ROOT = "/zont_local_panel/assets";
 const BOILER_CASING_IMAGE = `${ASSET_ROOT}/zont-boiler-casing-v0812.webp?v=${ASSET_VERSION}`;
 const DHW_SHELL_IMAGE = `${ASSET_ROOT}/zont-dhw-shell-v0812.webp?v=${ASSET_VERSION}`;
@@ -1617,6 +1617,17 @@ function installV095() {
   const DOUBLE_TAP_GAP = 380;
   const CLICK_GUARD_MS = 420;
   const ZOOM_KEY = "nikas:panel-transform:v2:zont:panel";
+  const VIEW_MODE_KEY = "nikas:zont:view-mode";
+  const VIEW_MODES = ["auto", "phone", "desktop"];
+  const DESKTOP_PANEL_WIDTH = 900;
+
+  const readViewMode = () => {
+    try {
+      const saved = localStorage.getItem(VIEW_MODE_KEY);
+      if (VIEW_MODES.includes(saved)) return saved;
+    } catch (_error) { /* Storage is optional. */ }
+    return "auto";
+  };
 
   const clamp = (value, minimum, maximum) => Math.min(maximum, Math.max(minimum, value));
   const finite = (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
@@ -1736,9 +1747,12 @@ function installV095() {
           viewport: this.__zontShellV095.viewport,
         });
       }
+      this.__zontShellV095.applyViewLayout();
+      this._installZoomV095();
       return this.__zontShellV095;
     }
 
+    this._zontViewMode ??= readViewMode();
     domainRender.call(this);
     const root = this.shadowRoot;
     const frame = root?.querySelector("[data-zont-domain-frame]");
@@ -1754,7 +1768,19 @@ function installV095() {
       .zont-viewport.zoomed .zont-stage{position:absolute;inset-block-start:0;inset-inline:0;margin-inline:auto}
       .zont-work-view{inline-size:min(100%,980px);min-block-size:100%;margin:0 auto}
       .zont-work-view[hidden]{display:none!important}
+      .nikas-shell[data-zont-view="phone"] .zont-work-view{max-inline-size:520px}
+      .nikas-shell[data-zont-layout="desktop"]{
+        grid-template-areas:"header" "tabs" "viewport";
+        grid-template-rows:calc(60px + env(safe-area-inset-top,0px)) 64px minmax(0,1fr);
+      }
+      .nikas-shell[data-zont-layout="desktop"] .nikas-shell__tabs{
+        padding-block-end:6px;border-top:0;border-bottom:1px solid var(--divider-color,#dfe3e8);box-shadow:none;
+      }
+      .nikas-shell[data-zont-layout="desktop"] .zont-stage{padding-block-end:calc(20px + env(safe-area-inset-bottom,0px))}
+      .nikas-shell.zont-wide[data-zont-layout="desktop"] .nikas-shell__tab{flex-direction:row;gap:7px;padding:4px 8px}
+      .nikas-shell.zont-wide[data-zont-layout="desktop"] .nikas-shell__tab small{flex:0 1 auto}
       .zont-scale-status{position:absolute;z-index:90;inset-inline-start:50%;inset-block-end:calc(76px + env(safe-area-inset-bottom,0px));transform:translate(-50%,10px);opacity:0;pointer-events:none;padding:9px 14px;border-radius:999px;background:rgba(20,27,34,.88);color:#fff;font-size:13px;font-weight:720;white-space:nowrap;transition:opacity .14s ease,transform .14s ease}
+      .nikas-shell[data-zont-layout="desktop"] .zont-scale-status{inset-block-end:calc(12px + env(safe-area-inset-bottom,0px))}
       .zont-scale-status.visible{opacity:1;transform:translate(-50%,0)}
       #zont-refresh[data-phase="busy"] ha-icon{animation:zont-refresh-spin 900ms linear infinite}
       #zont-refresh[data-phase="success"] ha-icon{color:#43a047}
@@ -1821,6 +1847,26 @@ function installV095() {
     const viewport = shell.querySelector("#zont-work");
     const stage = shell.querySelector("#zont-stage");
     const nav = shell.querySelector("#zont-tabs");
+    const scaleStatus = shell.querySelector("#zont-scale-status");
+    const applyViewLayout = () => {
+      const wide = shell.clientWidth >= DESKTOP_PANEL_WIDTH;
+      const mode = this._zontViewMode;
+      const layout = mode === "auto" ? (wide ? "desktop" : "phone") : mode;
+      shell.classList.toggle("zont-wide", wide);
+      shell.dataset.zontView = mode;
+      if (shell.dataset.zontLayout === layout) return;
+      shell.dataset.zontLayout = layout;
+      const focusedTab = nav.contains(root.activeElement) ? root.activeElement : null;
+      shell.insertBefore(nav, layout === "desktop" ? viewport : scaleStatus);
+      focusedTab?.focus({ preventScroll: true });
+    };
+    shell.addEventListener("change", (event) => {
+      const control = event.target;
+      if (control?.id !== "zont-view-mode" || !VIEW_MODES.includes(control.value)) return;
+      this._zontViewMode = control.value;
+      try { localStorage.setItem(VIEW_MODE_KEY, control.value); } catch (_error) { /* Apply for this session. */ }
+      applyViewLayout();
+    });
     const initialView = document.createElement("div");
     initialView.className = "zont-work-view";
     initialView.dataset.view = active.id;
@@ -1863,9 +1909,11 @@ function installV095() {
       versionCaption: shell.querySelector("#zont-versions"),
       refreshStatus: shell.querySelector(".zont-refresh-status"),
       navButtons,
+      applyViewLayout,
       views: new Map([[active.id, initialView]]),
       active: active.id,
     };
+    applyViewLayout();
     this._bindWorkActionsV095(initialView);
     this._installZoomV095();
     this.__zontBoundaryCleanupV095 = createNikasShellScrollBoundaryGuard({ host: this, viewport });
@@ -1890,7 +1938,7 @@ function installV095() {
 
   ElementClass.prototype._render = function renderV095() {
     let shell = this.__zontShellV095;
-    if (!shell?.shell?.isConnected) shell = this._mountNikasShellV095();
+    if (!shell?.shell?.isConnected || !this.__zontBoundaryCleanupV095) shell = this._mountNikasShellV095();
     if (!shell) return;
     const integrationVersion = this._config().integration_version;
     const versions = `UI v${UI_VERSION} / ${integrationVersion || "—"}`;
@@ -2117,7 +2165,10 @@ function installV095() {
     viewport.addEventListener("touchcancel", touchCancel, { capture: true, passive: false });
     viewport.addEventListener("click", clickGuard, true);
     viewport.addEventListener("contextmenu", clickGuard, true);
-    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(() => apply(true)) : null;
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(() => {
+      shell.applyViewLayout();
+      apply(true);
+    }) : null;
     observer?.observe(viewport);
     observer?.observe(stage);
 
@@ -2232,7 +2283,7 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
     .daily-row strong{font-size:15px;font-weight:500;overflow-wrap:anywhere}.daily-row div{text-align:right;font-size:16px;font-variant-numeric:tabular-nums}
     .daily small{display:block;font-size:12px;color:var(--secondary-text-color);margin-top:4px}.daily details{margin:12px 0}.daily summary{padding:14px;min-height:44px}.daily-note{padding:14px;background:var(--secondary-background-color);margin-bottom:14px;border-radius:12px}
     .daily button{min-height:44px;padding:8px 16px;color:var(--primary-color);background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:10px}
-    .zont-work-view[data-view="overview"]{inline-size:100%}
+    .zont-work-view[data-view="overview"]{inline-size:100%;container:zont-overview / inline-size}
     .daily.daily-overview{max-width:none;padding:0}
     .overview{
       --overview-card:var(--card-background-color,#fff);
@@ -2245,16 +2296,25 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
     }
     .overview > *, .overview-middle > *{min-width:0}
     .overview-hero{display:flex;align-items:start;justify-content:space-between;gap:12px}
-    .overview-hero > div{flex:1;min-width:0}
+    .overview-hero > div:first-child{flex:1;min-width:0}
     .overview-hero h1{font-size:clamp(23px,3.8cqi,34px);margin:0;line-height:1.2;font-weight:700}
     .overview-hero small{font-size:13px;line-height:1.4}
+    .overview-actions{display:flex;align-items:center;gap:8px}
+    .overview-view-choice{display:flex;align-items:center;gap:6px;color:var(--overview-muted);font-size:13px}
+    .overview-view-choice select{
+      min-block-size:44px;padding-inline:8px;
+      border:1px solid var(--overview-edge);border-radius:10px;
+      background:var(--overview-card);color:var(--primary-text-color,#20262e);font:inherit;cursor:pointer;
+    }
     .overview .overview-journal{
       display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;
       padding:8px 14px;background:#ffca28;border:1px solid #ffca28;border-radius:10px;
       color:#231802;font:inherit;font-weight:700;white-space:nowrap;cursor:pointer;
     }
     .overview-journal ha-icon{--mdc-icon-size:19px}
-    .overview button:focus-visible,.overview summary:focus-visible{outline:2px solid var(--primary-color,#3278bf);outline-offset:2px}
+    .overview-journal-wide,.zont-wide[data-zont-layout="desktop"] .overview-journal-narrow{display:none}
+    .zont-wide[data-zont-layout="desktop"] .overview-journal-wide{display:inline}
+    .overview :is(button,summary,select):focus-visible{outline:2px solid var(--primary-color,#3278bf);outline-offset:2px}
     .overview-kpis,.overview-equipment-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
     .overview-kpi,.overview-panel{min-width:0;background:var(--overview-card);border:1px solid var(--overview-edge);border-radius:12px}
     .overview-kpi{padding:13px 15px}
@@ -2284,8 +2344,9 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
       background:color-mix(in srgb,#329b50 12%,var(--overview-card));
     }
     .overview-equipment-grid + small{margin-top:8px}
-    @container nikas-panel (min-width:900px){.overview-middle{grid-template-columns:minmax(0,1.75fr) minmax(0,1fr)}}
-    @container nikas-panel (max-width:520px){
+    .zont-wide[data-zont-layout="desktop"] .overview-middle{grid-template-columns:minmax(0,1.75fr) minmax(0,1fr)}
+    .zont-wide[data-zont-layout="desktop"] .overview-temperature-chart{max-block-size:240px}
+    @container zont-overview (max-width:520px){
       .overview{padding:10px;gap:10px}
       .overview-middle{gap:10px}
       .overview-kpis,.overview-equipment-grid{gap:6px}
@@ -2293,6 +2354,10 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
       .overview-kpi .overview-label{gap:3px;font-size:12px}
       .overview-kpi .overview-label ha-icon{--mdc-icon-size:16px}
       .overview-panel{padding:11px}
+    }
+    @container zont-overview (max-width:360px){
+      .overview-hero{flex-direction:column;align-items:stretch;gap:8px}
+      .overview-actions{justify-content:space-between}
     }
     .overview-heading,.overview-lamps,.overview-status{display:flex;align-items:center;gap:7px}
     .overview-heading{flex-wrap:wrap}.overview-lamp{position:relative;display:inline-flex;color:var(--secondary-text-color)}
@@ -2520,13 +2585,20 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
     }).join("");
     const heating = outlets ? `<div class="overview-section-title"><h2>Электрообогрев</h2></div><div class="overview-nodes">${outlets}</div>` : "";
     const kpis = [indoor,outdoor,supply].map(m => '<div class="overview-kpi">'+metricBody(m)+'</div>').join("");
+    const viewOptions = [["auto","Авто"],["phone","Телефон"],["desktop","ПК"]].map(([value,label]) =>
+      `<option value="${value}"${value === (this._zontViewMode || "auto") ? " selected" : ""}>${label}</option>`).join("");
     return `<div class="overview">
       <div class="overview-hero">
         <div><div class="overview-heading"><h1>Котельная</h1><div class="overview-lamps">${status.lamps}</div></div>
           <small>${escape(hasIssue ? title+" · "+notes.join(" · ") : "ZONT")}</small></div>
-        <button type="button" class="overview-journal" data-overview-history>
-          <ha-icon icon="mdi:clock-outline" aria-hidden="true"></ha-icon>Журнал
-        </button>
+        <div class="overview-actions">
+          <label class="overview-view-choice">Вид <select id="zont-view-mode">${viewOptions}</select></label>
+          <button type="button" class="overview-journal" data-overview-history>
+            <ha-icon icon="mdi:clock-outline" aria-hidden="true"></ha-icon>
+            <span class="overview-journal-narrow">Журнал</span>
+            <span class="overview-journal-wide">Открыть журнал</span>
+          </button>
+        </div>
       </div>
       <div class="overview-kpis">${kpis}</div>
       <div class="overview-middle">

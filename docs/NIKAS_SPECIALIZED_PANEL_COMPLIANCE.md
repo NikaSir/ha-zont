@@ -1,5 +1,9 @@
 # NikaS specialized-panel compliance — ZONT
 
+Starting with 0.12.0-beta004, ZONT places its existing tab bar directly below the Header in the desktop view. This is a ZONT-specific placement exception to sections 1.2 and 6 of the standard. Phone view uses the canonical bottom placement. The same bar remains outside the work viewport in both views.
+
+## Historical audit
+
 **Audit date:** 2026-09-08
 
 **Standard:** NikaS Specialized Panel UI Standard v2.2 + NikaS Panel Navigation and Return Contract v1.2
