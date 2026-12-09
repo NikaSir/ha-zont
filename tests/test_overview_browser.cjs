@@ -30,7 +30,7 @@ async function assertOverviewLayout(overview, hostWidth, expectStacked) {
  assert.ok([readings,chart,boilers,system,contours,heating].every(Boolean));
  const cards=telemetry.locator('.overview-label');
  assert.deepEqual(await cards.allTextContents(),['На улице','1 этаж','2 этаж','ГВС']);
- assert.ok(boilers.y>=readings.y+readings.height-1 && contours.y>=system.y+system.height-1);
+ assert.ok(contours.y>=readings.y+readings.height-1 && boilers.y>=Math.max(contours.y+contours.height,heating.y+heating.height)-1);
  const [main,reserve]=await Promise.all(
   (await equipmentPanel.locator('.overview-equipment-item').all()).map(item=>item.boundingBox()));
  assert.equal(await equipmentPanel.locator('ha-icon[icon="mdi:fire"]').count(),2);
@@ -42,7 +42,11 @@ async function assertOverviewLayout(overview, hostWidth, expectStacked) {
   assert.ok(reserve.y>=main.y+main.height-1);
   assert.ok([chart,system].every(panel=>Math.abs(panel.y-boilers.y)<2));
   assert.ok(boilers.x+boilers.width<=chart.x && chart.x+chart.width<=system.x);
-  assert.ok(chart.width>readings.width*.6 && Math.abs(contours.y-heating.y)<2);
+  assert.ok(chart.width>readings.width*.55 && Math.abs(contours.y-heating.y)<2);
+  assert.ok(Math.abs(boilers.width-system.width)<2 && Math.abs(boilers.height-system.height)<2 && boilers.height<chart.height);
+  const [supply,pressure]=await Promise.all(
+   (await overview.locator('.overview-system-readings .overview-side-row').all()).map(item=>item.boundingBox()));
+  assert.ok(Math.abs(main.y-supply.y)<2 && Math.abs(reserve.y-pressure.y)<2);
   const cardBoxes=await Promise.all((await cards.all()).map(card=>card.boundingBox()));
   assert.ok(cardBoxes.every((card,i)=>Math.abs(card.y-cardBoxes[0].y)<2 && (!i||card.x>cardBoxes[i-1].x)));
  }
@@ -64,7 +68,7 @@ async function assertNavigationPlacement(panel, preference, layout) {
  assert.equal(await tabs.count(),1,'one navigation bar is reused');
  const tabButtons=tabs.getByRole('button');
  assert.deepEqual(await Promise.all((await tabButtons.all()).map(button=>button.locator('small').innerText())),
-  ['Обзор','Климат','Зоны','Статистика','История']);
+  ['Обзор','Климат','Зоны','Статистика','Настройка']);
  const [tabsBounds,workBounds,domOrder]=await Promise.all([
   tabs.boundingBox(),
   work.boundingBox(),
@@ -282,7 +286,7 @@ async function mountOverviewFixture(page,width,light) {
   await assertNavigationPlacement(panel,'auto',width>=900?'desktop':'phone');
   const journalLabel=width>=900?'Открыть журнал':'Журнал';
   assert.ok(await overview.getByRole('button',{name:journalLabel,exact:true}).isVisible());
-  const primaryCards=overview.locator('.overview-kpis > *, .overview-system-readings > *');
+  const primaryCards=overview.locator('.overview-kpis > *, .overview-system-readings .overview-side-row');
   for(const [label,reading] of [['1 этаж','23,2'],['На улице','4,5'],['Подача','46,3']]){
    const card=primaryCards.filter({has:page.getByText(label,{exact:true})});
    assert.match(await card.innerText(),new RegExp(reading+'\\s*°C'),label+' uses the live fixture sensor');
@@ -351,7 +355,7 @@ async function mountOverviewFixture(page,width,light) {
    const outletRow=overview.locator('.overview-node').filter({has:page.getByText(outlet,{exact:true})});
    const color=await indicatorColor(equipmentRow.getByText(equipmentStatus,{exact:true}));
    assert.equal(await indicatorColor(equipmentRow.locator(':scope > ha-icon')),color);
-   assert.equal(await indicatorColor(outletRow.locator('ha-icon')),color);
+   assert.equal(await indicatorColor(outletRow.locator(':scope > ha-icon')),color);
    assert.equal(await indicatorColor(outletRow.getByText(outletStatus,{exact:true})),color);
    const rotor=equipmentRow.getByRole('img',{name:/^Насос/}).locator('ha-icon');
    assert.equal(await rotor.evaluate(el=>getComputedStyle(el).animationName),equipmentStatus==='Включено'?'overview-pump-spin':'none');
@@ -436,7 +440,16 @@ async function mountOverviewFixture(page,width,light) {
   }
   assert.ok((await overview.innerText()).includes('Веранда · WF3'));
   assert.ok((await page.locator('zont-local-panel .overview').innerText()).includes('Нет связи'));
-  assert.equal(await page.getByText('Вкл. ниже 8 °C · Выкл. выше 10 °C',{exact:true}).count(),3);
+  const thresholds=overview.locator('.overview-outlet-details');
+  assert.equal(await thresholds.count(),3);
+  assert.equal(await thresholds.locator('small:visible').count(),0);
+  const threshold=thresholds.first();
+  await threshold.locator('summary').press('Enter');
+  assert.equal(await threshold.locator('small').innerText(),'Вкл. ниже 8 °C · Выкл. выше 10 °C');
+  assert.ok(await threshold.locator('small').isVisible());
+  await page.evaluate(()=>window.testPanel._render());
+  assert.ok(await threshold.evaluate(details=>details.open),'the threshold stays open after rendering');
+  await threshold.locator('summary').press('Enter');
   assert.equal(await overview.getByText('В доме',{exact:true}).count(),0);
   assert.equal(await overview.getByText('Бойлер ГВС',{exact:true}).count(),0);
   assert.equal(await viewMode.innerText(),'');
@@ -530,9 +543,19 @@ async function mountOverviewFixture(page,width,light) {
   await overview.locator('button[data-overview-history]').click();
   await page.locator('zont-local-panel .zont-work-view[data-view="history"]:not([hidden]) .ht-title').waitFor();
   assert.equal(new URL(page.url()).hash,'#history','Журнал uses the existing history route');
+  assert.equal(await panel.locator('#zont-tabs [data-tab="statistics"]').getAttribute('aria-current'),'page');
+  assert.equal(await panel.locator('#zont-tabs [data-tab="history"]').count(),0);
+  await page.evaluate(()=>{window.location.hash='settings';});
+  await panel.locator('.zont-work-view[data-view="settings"]:not([hidden])').waitFor();
+  await page.evaluate(()=>{window.location.hash='history';});
+  await panel.locator('.zont-work-view[data-view="history"]:not([hidden])').waitFor();
   await page.locator('zont-local-panel #zont-tabs button[data-tab="overview"]').click();
-  for(const tab of ['climate','zones','statistics','history']) {
-   await page.locator(`zont-local-panel #zont-tabs button[data-tab="${tab}"]`).click();
+  for(const tab of ['climate','zones','statistics','history','settings']) {
+   if(tab==='history'){
+    await panel.locator('.zont-work-view[data-view="statistics"] [data-ht-section="history"]').click();
+   }else{
+    await panel.locator(`#zont-tabs button[data-tab="${tab}"]`).click();
+   }
    const view=page.locator(`zont-local-panel .zont-work-view[data-view="${tab}"]:not([hidden])`);
    await view.locator('.ht-title').waitFor();
    await assertFits(view,tab);
@@ -580,7 +603,27 @@ async function mountOverviewFixture(page,width,light) {
     await page.evaluate(()=>window.testPanel._render());
     assert.ok(await view.locator('details[data-detail="absent"]').evaluate(el=>el.open),'telemetry preserves expanded details');
    }
+   if(tab==='settings'){
+    const choice=view.getByRole('group',{name:'Вид панели'});
+    const auto=choice.getByRole('button',{name:'Авто',exact:true});
+    const phone=choice.getByRole('button',{name:'Телефон',exact:true});
+    await auto.and(choice.locator('[aria-pressed="true"]')).waitFor();
+    await phone.click();
+    await phone.and(choice.locator('[aria-pressed="true"]')).waitFor();
+    await phone.click();
+    await phone.and(choice.locator('[aria-pressed="true"]')).waitFor();
+    await auto.click();
+    await auto.and(choice.locator('[aria-pressed="true"]')).waitFor();
+   }
    if(tab==='history'){
+    const history=view.locator('[data-ht-section="history"]');
+    assert.equal(await history.getAttribute('aria-pressed'),'true');
+    assert.ok(await history.evaluate(button=>button.getRootNode().activeElement===button),'keyboard focus follows the history section');
+    await view.locator('[data-ht-section="statistics"]').click();
+    const summary=panel.locator('.zont-work-view[data-view="statistics"]:not([hidden]) [data-ht-section="statistics"]');
+    await summary.waitFor();
+    assert.equal(await summary.getAttribute('aria-pressed'),'true');
+    await panel.locator('.zont-work-view[data-view="statistics"]:not([hidden]) [data-ht-section="history"]').click();
     await view.locator('[data-ht-period="7"]').click();
     await page.waitForFunction(()=>window.testPanel.__htPeriod===7 && window.testPanel.__htHistory?.key.startsWith('7:') && window.testPanel.__htHistory?.loading===false);
     assert.equal(await view.locator('[data-ht-period="7"]').getAttribute('aria-pressed'),'true');

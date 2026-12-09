@@ -146,9 +146,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 {"id": "zones", "label": "Зоны", "icon": "mdi:home-thermometer-outline"},
                 {"id": "statistics", "label": "Статистика", "icon": "mdi:chart-bar"},
                 {
-                    "id": "history",
-                    "label": "История",
-                    "icon": "mdi:chart-line",
+                    "id": "settings",
+                    "label": "Настройка",
+                    "icon": "mdi:cog-outline",
                 },
             ],
         },

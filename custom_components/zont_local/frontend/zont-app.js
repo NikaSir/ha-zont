@@ -47,10 +47,13 @@
 
     _config() { return this._panel?.config || this._panel || {}; }
     _tabs() { return Array.isArray(this._config().tabs) ? this._config().tabs : []; }
-    _activeTab() { return this._tabs().find((tab) => tab.id === this._active) || this._tabs()[0]; }
+    _activeTab() {
+      if (this._active === "history") return {id: "history", navId: "statistics"};
+      return this._tabs().find((tab) => tab.id === this._active) || this._tabs()[0];
+    }
     _tabFromLocation() {
       const hash = window.location.hash.replace(/^#/, "");
-      return this._tabs().some((tab) => tab.id === hash) ? hash : this._tabs()[0]?.id;
+      return hash === "history" || this._tabs().some((tab) => tab.id === hash) ? hash : this._tabs()[0]?.id;
     }
     _selectTab(id) {
       if (!id || id === this._active) return;
@@ -491,8 +494,8 @@
 // The generic renderer is embedded above; no runtime import chain is required.
 
 const ELEMENT_NAME = "zont-local-panel";
-const UI_VERSION = "0.12.0-beta008";
-const ASSET_VERSION = "0.12.0-beta008";
+const UI_VERSION = "0.12.0-beta009";
+const ASSET_VERSION = "0.12.0-beta009";
 const ASSET_ROOT = "/zont_local_panel/assets";
 const BOILER_CASING_IMAGE = `${ASSET_ROOT}/zont-boiler-casing-v0812.webp?v=${ASSET_VERSION}`;
 const DHW_SHELL_IMAGE = `${ASSET_ROOT}/zont-dhw-shell-v0812.webp?v=${ASSET_VERSION}`;
@@ -1598,9 +1601,10 @@ function installV095() {
       if (focused && root.activeElement !== focused) focused.focus({ preventScroll: true });
     };
     shell.addEventListener("click", (event) => {
-      const mode = event.target.closest?.("button[data-zont-view-mode]")?.dataset.zontViewMode;
-      if (mode !== "phone" && mode !== "desktop") return;
-      this._zontViewMode = this._zontViewMode === mode ? "auto" : mode;
+      const button = event.target.closest?.("button[data-zont-view-mode]");
+      const mode = button?.dataset.zontViewMode;
+      if (!["auto", "phone", "desktop"].includes(mode)) return;
+      this._zontViewMode = this._zontViewMode === mode && !button.hasAttribute("data-zont-view-explicit") ? "auto" : mode;
       try { localStorage.setItem(VIEW_MODE_KEY, this._zontViewMode); } catch (_error) { /* Apply for this session. */ }
       applyViewLayout();
       this._queue();
@@ -1706,7 +1710,7 @@ function installV095() {
     }
     shell.active = active.id;
     for (const button of shell.navButtons) {
-      const selected = button.dataset.tab === active.id;
+      const selected = button.dataset.tab === (active.navId || active.id);
       button.classList.toggle("active", selected);
       button.disabled = selected;
       if (selected) button.setAttribute("aria-current", "page");

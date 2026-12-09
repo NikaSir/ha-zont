@@ -3,7 +3,7 @@ kind: PanelManifest
 metadata:
   id: zont
   title: Отопление
-  version: 0.12.0-beta008
+  version: 0.12.0-beta009
   description: Standalone ZONT heating and DHW panel owned and registered by zont_local.
 spec:
   frontend_url_path: dashboard-zont
@@ -37,6 +37,6 @@ spec:
     - id: statistics
       label: Статистика
       icon: mdi:chart-bar
-    - id: history
-      label: История
-      icon: mdi:chart-line
+    - id: settings
+      label: Настройка
+      icon: mdi:cog-outline

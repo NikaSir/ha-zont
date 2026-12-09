@@ -1,5 +1,5 @@
 // GENERATED FILE. DO NOT EDIT DIRECTLY.
-// ZONT autonomous UI 0.12.0-beta008 production bundle.
+// ZONT autonomous UI 0.12.0-beta009 production bundle.
 // One active shell: zont-local-panel / NikaS shell kit v2.1.
 
 // BEGIN custom_components/zont_local/frontend/nikas-specialized-shell.js
@@ -368,10 +368,13 @@ function navigateNikasShell(path, { captureSource = false } = {}) {
 
     _config() { return this._panel?.config || this._panel || {}; }
     _tabs() { return Array.isArray(this._config().tabs) ? this._config().tabs : []; }
-    _activeTab() { return this._tabs().find((tab) => tab.id === this._active) || this._tabs()[0]; }
+    _activeTab() {
+      if (this._active === "history") return {id: "history", navId: "statistics"};
+      return this._tabs().find((tab) => tab.id === this._active) || this._tabs()[0];
+    }
     _tabFromLocation() {
       const hash = window.location.hash.replace(/^#/, "");
-      return this._tabs().some((tab) => tab.id === hash) ? hash : this._tabs()[0]?.id;
+      return hash === "history" || this._tabs().some((tab) => tab.id === hash) ? hash : this._tabs()[0]?.id;
     }
     _selectTab(id) {
       if (!id || id === this._active) return;
@@ -812,8 +815,8 @@ function navigateNikasShell(path, { captureSource = false } = {}) {
 // The generic renderer is embedded above; no runtime import chain is required.
 
 const ELEMENT_NAME = "zont-local-panel";
-const UI_VERSION = "0.12.0-beta008";
-const ASSET_VERSION = "0.12.0-beta008";
+const UI_VERSION = "0.12.0-beta009";
+const ASSET_VERSION = "0.12.0-beta009";
 const ASSET_ROOT = "/zont_local_panel/assets";
 const BOILER_CASING_IMAGE = `${ASSET_ROOT}/zont-boiler-casing-v0812.webp?v=${ASSET_VERSION}`;
 const DHW_SHELL_IMAGE = `${ASSET_ROOT}/zont-dhw-shell-v0812.webp?v=${ASSET_VERSION}`;
@@ -1919,9 +1922,10 @@ function installV095() {
       if (focused && root.activeElement !== focused) focused.focus({ preventScroll: true });
     };
     shell.addEventListener("click", (event) => {
-      const mode = event.target.closest?.("button[data-zont-view-mode]")?.dataset.zontViewMode;
-      if (mode !== "phone" && mode !== "desktop") return;
-      this._zontViewMode = this._zontViewMode === mode ? "auto" : mode;
+      const button = event.target.closest?.("button[data-zont-view-mode]");
+      const mode = button?.dataset.zontViewMode;
+      if (!["auto", "phone", "desktop"].includes(mode)) return;
+      this._zontViewMode = this._zontViewMode === mode && !button.hasAttribute("data-zont-view-explicit") ? "auto" : mode;
       try { localStorage.setItem(VIEW_MODE_KEY, this._zontViewMode); } catch (_error) { /* Apply for this session. */ }
       applyViewLayout();
       this._queue();
@@ -2027,7 +2031,7 @@ function installV095() {
     }
     shell.active = active.id;
     for (const button of shell.navButtons) {
-      const selected = button.dataset.tab === active.id;
+      const selected = button.dataset.tab === (active.navId || active.id);
       button.classList.toggle("active", selected);
       button.disabled = selected;
       if (selected) button.setAttribute("aria-current", "page");
@@ -2285,7 +2289,7 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
     {id:"climate", label:"Климат", icon:"mdi:thermometer"},
     {id:"zones", label:"Зоны", icon:"mdi:home-thermometer-outline"},
     {id:"statistics", label:"Статистика", icon:"mdi:chart-bar"},
-    {id:"history", label:"История", icon:"mdi:chart-line"},
+    {id:"settings", label:"Настройка", icon:"mdi:cog-outline"},
   ];
   p._tabs = () => tabs;
   const load = p._load;
@@ -2397,7 +2401,12 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
     .overview-journal-wide,.zont-wide[data-zont-layout="desktop"] .overview-journal-narrow{display:none}
     .zont-wide[data-zont-layout="desktop"] .overview-journal-wide{display:inline}
     .overview :is(button,summary):focus-visible{outline:2px solid var(--primary-color,#3278bf);outline-offset:2px}
-    .overview-kpis,.overview-equipment-grid,.overview-system-readings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+    .overview-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+    .overview-side-rows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+    .overview-side-row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;column-gap:5px;min-height:44px}
+    .overview-side-row .overview-value{margin:0;gap:3px;font-size:17px}
+    .overview-side-row .overview-value span{font-size:12px}
+    .overview-side-row .overview-value.is-missing{font-size:12px;color:var(--overview-muted)}
     .overview-board,.overview-operation{display:grid;gap:9px}
     .overview-panel{min-width:0;margin:0;padding:11px;background:var(--overview-card);border:1px solid var(--overview-edge);border-radius:12px}
     .overview-panel h2{margin:0 0 6px;font-size:17px;font-weight:650}
@@ -2410,34 +2419,45 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
     .overview-chart-panel .overview-chart-message{min-height:88px;margin:0;display:grid;place-items:center;text-align:center;color:var(--overview-muted)}
     .overview :is(.overview-contours-panel,.overview-heating-panel) .overview-nodes{border:0;border-radius:0}
     .overview :is(.overview-contours-panel,.overview-heating-panel) .overview-node{padding:5px 1px;min-height:44px}
-    .overview-contours-panel .overview-node-status,.overview-equipment-status{
+    .overview-contours-panel .overview-node-status{
       border-radius:7px;background:color-mix(in srgb,currentColor 8%,var(--overview-card));padding:4px 7px;
     }
-    .overview-equipment-item{min-width:0;padding:6px 8px;border:1px solid var(--overview-edge);border-radius:9px}
-    .overview-equipment-item strong{display:flex;align-items:center;gap:5px;font-size:14px}
+    .overview-equipment-item strong{display:flex;align-items:center;gap:5px;font-size:13px;font-weight:550}
     .overview-equipment-item ha-icon{--mdc-icon-size:18px;color:var(--overview-muted)}
     .overview-equipment-item.is-active ha-icon{color:var(--warning-color,#ec7b2f)}
-    .overview-equipment-status{display:inline-block;margin-top:4px;font-size:12px;color:var(--overview-muted);overflow-wrap:anywhere}
+    .overview-equipment-status{font-size:12px;color:var(--overview-muted);overflow-wrap:anywhere}
     .overview-equipment-item.is-active .overview-equipment-status{
       color:color-mix(in srgb,#28863f 55%,var(--primary-text-color,#151515));
-      background:color-mix(in srgb,#329b50 12%,var(--overview-card));
     }
-    .overview-equipment-grid + small{margin-top:5px}
+    .overview-outlet-controls{display:flex;flex-wrap:wrap;align-items:center;column-gap:4px;min-width:0}
+    .daily .overview-outlet-details{margin:0}
+    .daily .overview-outlet-details > summary{
+      display:grid;place-items:center;inline-size:44px;min-height:44px;padding:0;
+      list-style:none;cursor:pointer;color:var(--overview-muted);
+    }
+    .overview-outlet-details > summary::-webkit-details-marker{display:none}
+    .overview-outlet-details ha-icon{--mdc-icon-size:16px}
+    .overview-outlet-details small{margin:0 0 6px;line-height:1.35}
     .overview .overview-node-link{min-height:44px;padding:0;border:0;border-radius:3px;background:transparent;color:inherit;font:inherit;text-align:start;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
     .nikas-shell[data-zont-header="wide"] .overview{gap:9px;padding:12px}
     .nikas-shell[data-zont-header="wide"] .overview-hero h1{font-size:clamp(30px,3.2cqi,42px)}
     .nikas-shell[data-zont-header="wide"] .overview-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
-    .nikas-shell[data-zont-header="wide"] .overview-board{grid-template-columns:minmax(124px,1fr) minmax(0,4fr) minmax(124px,1fr)}
-    .nikas-shell[data-zont-header="wide"] :is(.overview-equipment-grid,.overview-system-readings){grid-template-columns:minmax(0,1fr);align-content:start}
+    .nikas-shell[data-zont-header="wide"] .overview-board{
+      grid-template-columns:clamp(150px,15cqi,190px) minmax(0,1fr) clamp(150px,15cqi,190px);
+      align-items:start;
+    }
+    .nikas-shell[data-zont-header="wide"] .overview-side-rows{grid-template-columns:minmax(0,1fr);gap:0}
+    .nikas-shell[data-zont-header="wide"] .overview-side-row + .overview-side-row{border-top:1px solid var(--overview-edge)}
+    .nikas-shell[data-zont-header="wide"] .overview-heating-panel .overview-node{padding-block:0}
     .nikas-shell[data-zont-header="wide"] .overview-operation{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);align-items:start}
     .nikas-shell[data-zont-header="wide"] .overview-panel{padding:9px 11px}
     .nikas-shell[data-zont-header="wide"] .overview-temperature-chart{height:170px}
     .nikas-shell[data-zont-header="wide"] .overview :is(.overview-floor,.overview-metric){padding:8px 10px}
-    .nikas-shell[data-zont-header="wide"] .overview :is(.overview-kpis,.overview-system-readings) .overview-value{font-size:21px;margin:4px 0 2px}
+    .nikas-shell[data-zont-header="wide"] .overview-kpis .overview-value{font-size:21px;margin:4px 0 2px}
     .nikas-shell[data-zont-header="wide"] .overview-value span{font-size:13px}
     @container zont-overview (max-width:520px){
       .overview{padding:10px;gap:10px}
-      .overview-kpis,.overview-equipment-grid,.overview-system-readings{gap:6px}
+      .overview-kpis,.overview-side-rows{gap:6px}
     }
     @container zont-overview (max-width:400px){
       .overview-hero{flex-direction:column;align-items:stretch;gap:8px}
@@ -2458,7 +2478,6 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
     .overview-node.is-off{--node-color:color-mix(in srgb,var(--primary-color,#03a9cf) 60%,var(--primary-text-color))}
     .overview-node.is-unavailable{--node-color:var(--secondary-text-color)}
     .overview-node.has-reading{grid-template-columns:var(--overview-node-icon-width,26px) minmax(0,1fr) minmax(62px,17%) minmax(74px,21%);gap:4px 8px}
-    .overview-node.has-reading > small{grid-column:2 / -1;margin-top:0}
     .overview-node-status{text-align:end}
     .overview-node-pump{display:grid;place-items:center;justify-self:center;width:25px;height:25px;border:1px solid currentColor;border-radius:50%}
     .overview-node-pump ha-icon{display:block;--mdc-icon-size:19px;transform-origin:center}
@@ -2571,7 +2590,7 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
       diagnostics: '<details class="overview-diagnostics" data-detail="zont-diagnostics"><summary>Диагностика ZONT</summary>'+
         detail(connection)+detail(freshness)+'<small>Канал к контроллеру · '+escape(transport && !transport.unknown ? transport.text : "Не подтверждён")+
         '</small><small>Отметка получения показаний в Home Assistant'+suffix+'</small>'+
-        readings.map(m=>'<small>'+escape(m.label)+' · '+escape(m.item?.entry.entity_id || "Источник не определён")+'</small>').join('')+'</details>',
+        readings.map(m=>'<small>'+escape(m.label)+' · '+escape(m.item?.entry.entity_id || "Источник не определён")+'</small>').join('')+'<small>Активность котлов по состоянию контуров ZONT</small></details>',
     };
   };
   const pumpLabels = {
@@ -2593,6 +2612,12 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
     if (unit === "W") return value;
     return unit === "kW" ? number(value * 1000) : null;
   };
+  p._zontViewButtons = function(explicit = false) {
+    const choices = [["phone","Телефон","mdi:cellphone"],["desktop","ПК","mdi:monitor"]];
+    if (explicit) choices.unshift(["auto","Авто","mdi:monitor-cellphone"]);
+    return choices.map(([mode,label,icon]) =>
+      `<button type="button" data-zont-view-mode="${mode}"${explicit ? ' data-zont-view-explicit' : ''} aria-label="${label}" aria-pressed="${mode === (this._zontViewMode || "auto")}" title="${label}"><ha-icon icon="${icon}" aria-hidden="true"></ha-icon>${explicit ? label : ""}</button>`).join("");
+  };
   p._dailyOverview = function(items, zones) {
     const {floors,metrics,nodes} = this._dailyOverviewModel(items);
     const equipment = this._htEquipmentModel?.(items);
@@ -2607,13 +2632,13 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
     const title = errors ? "Требует внимания" : hasIssue ? "Есть замечания" : "Показания получены";
     const notes = [errors ? `Ошибок оборудования: ${errors}` : "",unavailableZones ? `Зон без связи: ${unavailableZones}` : "",missing ? `Нет показаний: ${missing}` : "",zonesToCheck ? `Зон для проверки: ${zonesToCheck}` : ""].filter(Boolean);
     const status = this._overviewStatus(items,readings);
-    const metricBody = m => {
+    const metricLabel = m => `<span class="overview-label"><ha-icon icon="${m.icon}" aria-hidden="true"></ha-icon>${escape(m.label)}</span>`;
+    const metricValue = m => {
       const value = m.value===null ? "Нет данных" : escape(m.value.toLocaleString("ru",{maximumFractionDigits:2}))+
         '<span>'+escape(m.item.state.attributes?.unit_of_measurement || '')+'</span>';
-      return '<span class="overview-label"><ha-icon icon="'+m.icon+'" aria-hidden="true"></ha-icon>'+escape(m.label)+
-        '</span><span class="overview-value'+(m.value===null ? ' is-missing' : '')+'">'+value+
-        '</span><small>'+escape(m.note)+'</small>';
+      return '<span class="overview-value'+(m.value===null ? ' is-missing' : '')+'">'+value+'</span>';
     };
+    const metricBody = m => metricLabel(m)+metricValue(m)+'<small>'+escape(m.note)+'</small>';
     const renderMetric = m => m.room
       ? '<button type="button" data-climate-room="'+m.room+'" class="overview-floor">'+metricBody(m)+'</button>'
       : '<div class="overview-metric">'+metricBody(m)+'</div>';
@@ -2645,7 +2670,7 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
     const equipmentSummary = [
       ["Котёл 1",boilerStatus(equipment?.boilerActivity)],
       ["Котёл 2",boilerStatus(equipment?.reserveActivity)],
-    ].map(([label,state]) => `<div class="overview-equipment-item${state === "Активен" ? " is-active" : ""}">
+    ].map(([label,state]) => `<div class="overview-side-row overview-equipment-item${state === "Активен" ? " is-active" : ""}">
       <strong><ha-icon icon="mdi:fire" aria-hidden="true"></ha-icon>${escape(label)}</strong>
       <span class="overview-equipment-status">${escape(state)}</span></div>`).join("");
     const states = this._hass?.states || {};
@@ -2657,16 +2682,17 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
       const reading = power === null ? '<span class="overview-node-power is-missing" title="Нет данных о мощности">—</span>'
         : `<span class="overview-node-power" title="Потребляемая мощность">${power.toLocaleString("ru", {maximumFractionDigits:1})}\u00a0Вт</span>`;
       const range = Number.isFinite(outlet.on_below) && Number.isFinite(outlet.off_above)
-        ? `<small>Вкл. ниже ${outlet.on_below.toLocaleString("ru")} °C · Выкл. выше ${outlet.off_above.toLocaleString("ru")} °C</small>`
+        ? `<details class="overview-outlet-details" data-detail="threshold-${escape(outlet.entity_id)}">
+          <summary aria-label="Пороги · ${escape(outlet.label)}" title="Пороги электрообогрева"><ha-icon icon="mdi:information-outline" aria-hidden="true"></ha-icon></summary>
+          <small>Вкл. ниже ${outlet.on_below.toLocaleString("ru")} °C · Выкл. выше ${outlet.off_above.toLocaleString("ru")} °C</small>
+        </details>`
         : "";
-      return `<div class="overview-node ${tone} has-reading"><ha-icon icon="mdi:power-socket-eu" aria-hidden="true"></ha-icon><strong><button type="button" class="overview-node-link" data-overview-outlet="${escape(outlet.entity_id)}">${escape(outlet.label)}</button></strong>${reading}<span class="overview-node-status">${status}</span>${range}</div>`;
+      return `<div class="overview-node ${tone} has-reading"><ha-icon icon="mdi:power-socket-eu" aria-hidden="true"></ha-icon><div class="overview-outlet-controls"><strong><button type="button" class="overview-node-link" data-overview-outlet="${escape(outlet.entity_id)}">${escape(outlet.label)}</button></strong>${range}</div>${reading}<span class="overview-node-status">${status}</span></div>`;
     }).join("");
     const heating = outlets ? `<section class="overview-panel overview-heating-panel">
       <h2>Электрообогрев</h2><div class="overview-nodes">${outlets}</div>
     </section>` : "";
     const kpis = [outdoor,...floors,dhw].map(renderMetric).join("");
-    const viewButtons = [["phone","Телефон","mdi:cellphone"],["desktop","ПК","mdi:monitor"]].map(([mode,label,icon]) =>
-      `<button type="button" data-zont-view-mode="${mode}" aria-label="${label}" aria-pressed="${mode === this._zontViewMode}" title="${label}"><ha-icon icon="${icon}" aria-hidden="true"></ha-icon></button>`).join("");
     return `<div class="overview">
       <div class="overview-hero">
         <div>
@@ -2683,29 +2709,31 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
             <span class="overview-journal-narrow">Журнал</span>
             <span class="overview-journal-wide">Открыть журнал</span>
           </button>
-          <div class="overview-view-choice" role="group" aria-label="Вид" title="Авто, когда обе кнопки выключены">${viewButtons}</div>
+          <div class="overview-view-choice" role="group" aria-label="Вид" title="Авто, когда обе кнопки выключены">${this._zontViewButtons()}</div>
         </div>
       </div>
       <section class="overview-kpis" aria-label="Температуры">${kpis}</section>
+      <div class="overview-operation">
+        <section class="overview-panel overview-contours-panel">
+          <h2>Контуры</h2><div class="overview-nodes">${nodeRows}</div>
+        </section>
+        ${heating}
+      </div>
       <div class="overview-board">
         <section class="overview-panel overview-equipment-summary">
-          <h2>Котлы</h2><div class="overview-equipment-grid">${equipmentSummary}</div>
-          <small>Активность котлов по состоянию контуров ZONT</small>
+          <h2>Котлы</h2><div class="overview-side-rows">${equipmentSummary}</div>
         </section>
         <section class="overview-panel overview-chart-panel">
           <h2>Температура за 24 часа</h2>
           <small class="overview-chart-source">Гостиная</small>
           ${this._overviewTemperatureChart(floors[0])}
         </section>
-        <section class="overview-system-readings" aria-label="Подача и давление">
-          ${[supply,metrics[2]].map(renderMetric).join("")}
+        <section class="overview-panel overview-system-readings">
+          <h2>Система</h2>
+          <div class="overview-side-rows">
+            ${[supply,metrics[2]].map(m => `<div class="overview-side-row">${metricLabel(m)}${metricValue(m)}</div>`).join("")}
+          </div>
         </section>
-      </div>
-      <div class="overview-operation">
-        <section class="overview-panel overview-contours-panel">
-          <h2>Контуры</h2><div class="overview-nodes">${nodeRows}</div>
-        </section>
-        ${heating}
       </div>
       <div class="overview-panel">${status.diagnostics}</div>
     </div>`;
@@ -2896,6 +2924,10 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
   const warning = text => `<div class="ht-warning">${esc(text)}</div>`;
   const styles = `<style>
     .ht{max-width:660px;margin:0 auto;color:var(--primary-text-color)}.ht-title{font-size:24px!important;margin:0 0 16px!important}.ht h3{font-size:14px;font-weight:500;color:var(--secondary-text-color);margin:17px 0 9px}.ht-card{background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:16px;overflow:hidden;margin:0 0 10px}.ht-pad{padding:15px}.ht-head{display:flex;justify-content:space-between;align-items:start;gap:10px;font-size:16px;font-weight:500}.ht small{font-size:12px;line-height:1.45;color:var(--secondary-text-color)}.ht-status{font-size:12px;color:var(--secondary-text-color);font-weight:400}.ht-heating{color:var(--warning-color,#d78c35)}.ht-values{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:16px}.ht-values>div+div{border-left:1px solid var(--divider-color);padding-left:14px}.ht-values strong{font-size:27px;display:block;margin-top:4px;font-weight:500;font-variant-numeric:tabular-nums}.ht-values em{font-style:normal;font-size:15px}.ht-foot{border-top:1px solid var(--divider-color);padding-top:10px;margin-top:12px;font-size:12px;color:var(--secondary-text-color)}.ht-line{display:flex;justify-content:space-between;gap:14px;align-items:center;min-height:40px;padding:8px 0;border-bottom:1px solid var(--divider-color);font-size:13px;overflow-wrap:anywhere}.ht-line:last-child{border:0}.ht-line span{color:var(--secondary-text-color)}.ht-line strong{font-size:13px;font-weight:500;text-align:right;min-width:0}.ht summary{list-style:none;padding:13px 15px;min-height:48px;font-size:14px;display:flex;justify-content:space-between;gap:10px;align-items:center}.ht summary::-webkit-details-marker{display:none}.ht summary:after{content:'⌄';color:var(--secondary-text-color)}.ht details[open]>summary:after{content:'⌃'}.ht-detail{padding:0 15px 14px}.ht-warning{padding:12px 14px;border-radius:14px;background:color-mix(in srgb,var(--warning-color,#d78c35) 12%,var(--card-background-color));font-size:13px;margin-bottom:12px}.ht-count{font-size:13px;color:var(--secondary-text-color);margin-bottom:15px}.ht-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.ht-pills{display:flex;gap:4px;padding:4px;border-radius:12px;background:var(--secondary-background-color);margin-bottom:12px}.ht .ht-pills button{flex:1;min-width:0;border:0;background:transparent;color:var(--secondary-text-color);font-size:13px;padding:7px 5px;min-height:40px}.ht .ht-pills button[aria-pressed=true]{background:var(--card-background-color);color:var(--primary-color)}.ht-chart{display:block;width:100%;height:auto}.ht-chart text{fill:var(--secondary-text-color);font-size:12px}.ht-range{font-size:12px;color:var(--secondary-text-color);padding:8px 0}.ht-band{height:12px;background:var(--secondary-background-color);border-radius:4px;position:relative;overflow:hidden;margin:8px 0 14px}.ht-band i{position:absolute;top:0;height:100%;background:var(--primary-color);border-radius:2px}.ht-source-id{font-size:11px;overflow-wrap:anywhere;display:block;color:var(--secondary-text-color)}
+    .ht .ht-section-choice{max-width:22rem}
+    .ht-settings .ht-pills{margin-top:8px}
+    .ht-settings .ht-pills button{display:inline-flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;min-height:44px}
+    .ht-settings ha-icon{--mdc-icon-size:18px}
     .ht-inline-diagnostics{border-top:1px solid var(--divider-color)}.ht > .ht-card,.ht-grid > .ht-card{min-width:0}
     .ht-count .ht-offline{color:var(--error-color,#d64545)}
     .ht-zone-title{min-width:0;min-height:44px;margin:-12px 0;padding:12px 0;border:0;background:transparent;color:inherit;font:inherit;text-align:start;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--primary-color);overflow-wrap:anywhere;cursor:pointer}
@@ -2954,8 +2986,16 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
     if(view.__htBound)return;
     view.__htBound=true;
     view.addEventListener('click',event=>{
-      const button=event.target.closest?.('button[data-ht-metric],button[data-ht-period],button[data-climate-room],button[data-ht-zone-entity]');
+      const button=event.target.closest?.('button[data-ht-section],button[data-ht-metric],button[data-ht-period],button[data-climate-room],button[data-ht-zone-entity]');
       if(!button || !view.contains(button))return;
+      const section=button.dataset.htSection;
+      if(section){
+        if(section!==this._active){
+          this._htSectionFocus=section;
+          this._selectTab(section);
+        }
+        return;
+      }
       const entityId=button.dataset.htZoneEntity;
       if(entityId){
         if(entityId.startsWith('climate.')&&this._config().zone_entities?.includes(entityId)){
@@ -2985,6 +3025,12 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
   p._render = function() {
     render.call(this);
     const shell=this.__zontShellV095;
+    if(this._htSectionFocus){
+      if(this._htSectionFocus===shell?.active){
+        shell.views.get(shell.active)?.querySelector('[data-ht-section][aria-pressed="true"]')?.focus({preventScroll:true});
+      }
+      this._htSectionFocus=null;
+    }
     if(shell?.active==='overview' && !this._overviewReportTimer){
       this._overviewReportTimer=setTimeout(()=>{
         this._overviewReportTimer=null;
@@ -3248,8 +3294,24 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
   };
   p._content=function(active,items){
     if(active.id==='overview')return baseContent.call(this,active,items);
-    const zones=this._dailyZones();
-    const html=active.id==='zones'?this._htZones(zones):active.id==='statistics'?this._htStatistics(items):active.id==='history'?this._htHistory(items):this._htClimate();
+    let html;
+    if(active.id==='statistics'||active.id==='history'){
+      const sections=[['statistics','Сводка'],['history','История']];
+      const buttons=sections.map(([id,label])=>
+        `<button type="button" data-ht-section="${id}" aria-pressed="${active.id===id}">${label}</button>`).join('');
+      html=`<div class="ht-pills ht-section-choice" role="group" aria-label="Раздел статистики">${buttons}</div>`+
+        (active.id==='statistics'?this._htStatistics(items):this._htHistory(items));
+    }else if(active.id==='settings'){
+      html=title('Настройка')+`<section class="ht-card ht-pad ht-settings">
+        <h3>Вид панели</h3>
+        <div class="ht-pills" role="group" aria-label="Вид панели">${this._zontViewButtons(true)}</div>
+        <small>Авто подбирает вид по ширине панели. Выбор сохраняется в этом браузере.</small>
+      </section>`;
+    }else if(active.id==='zones'){
+      html=this._htZones(this._dailyZones());
+    }else{
+      html=this._htClimate();
+    }
     return `${styles}<div class="ht">${html}</div>`;
   };
 })();

@@ -83,10 +83,10 @@ def main() -> None:
     assert removed == ["dashboard-zont"]
     assert panel["frontend_url_path"] == "dashboard-zont"
     assert panel["webcomponent_name"] == "zont-local-panel"
-    assert panel["module_url"].endswith("?v=0.12.0-beta008&build=b050")
+    assert panel["module_url"].endswith("?v=0.12.0-beta009&build=b051")
     assert panel["sidebar_title"] == "Отопление"
     assert panel["config"]["title"] == "Отопление"
-    assert panel["config"]["integration_version"] == "0.12.0-beta008"
+    assert panel["config"]["integration_version"] == "0.12.0-beta009"
     assert panel["config"]["parent"]["path"] == "/home/overview"
     assert panel["config"]["source"]["transport"] == {
         "kind": "unknown",
@@ -95,7 +95,7 @@ def main() -> None:
     }
     assert len(panel["config"]["tabs"]) == 5
     assert [tab["id"] for tab in panel["config"]["tabs"]] == [
-        "overview", "climate", "zones", "statistics", "history",
+        "overview", "climate", "zones", "statistics", "settings",
     ]
     room_sources = {
         "01": "01", "02": "02", "03": "03", "08": "08", "11_1": "11", "11_2": "11",

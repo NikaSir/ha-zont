@@ -55,7 +55,7 @@ p._systemOverviewV089=()=>'';
 assert.match(equipment,/data-detail="boiler".*Диагностика/);
 assert.match(equipment,/data-detail="reserve-diagnostics"/);
 assert.match(equipment,/data-detail="dhw-diagnostics"/);
-assert.deepEqual(Array.from(p._tabs(),t=>t.id),['overview','climate','zones','statistics','history']);
+assert.deepEqual(Array.from(p._tabs(),t=>t.id),['overview','climate','zones','statistics','settings']);
 p._areas=new Map([['living',{area_id:'living',name:'11.2 - Гостиная'}],['child',{area_id:'child',name:'05 - Детская Ильи'}]]);
 p._devices=new Map([
  ['tagged',{id:'tagged',area_id:'living',labels:['datchik_klimata_pomeshcheniia'],name:'Zigbee <датчик>'}],
