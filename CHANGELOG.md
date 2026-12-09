@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.0-beta007
+
+- Group Overview readings above the 24-hour chart and place electric heating beside the circuits, below the equipment.
+- Frontend cache build b049.
+
 ## 0.12.0-beta006
 
 - Use denser spacing and multi-column layouts across the five wide desktop views.

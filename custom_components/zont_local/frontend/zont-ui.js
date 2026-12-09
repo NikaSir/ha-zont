@@ -1,5 +1,5 @@
 // GENERATED FILE. DO NOT EDIT DIRECTLY.
-// ZONT autonomous UI 0.12.0-beta006 production bundle.
+// ZONT autonomous UI 0.12.0-beta007 production bundle.
 // One active shell: zont-local-panel / NikaS shell kit v2.1.
 
 // BEGIN custom_components/zont_local/frontend/nikas-specialized-shell.js
@@ -812,8 +812,8 @@ function navigateNikasShell(path, { captureSource = false } = {}) {
 // The generic renderer is embedded above; no runtime import chain is required.
 
 const ELEMENT_NAME = "zont-local-panel";
-const UI_VERSION = "0.12.0-beta006";
-const ASSET_VERSION = "0.12.0-beta006";
+const UI_VERSION = "0.12.0-beta007";
+const ASSET_VERSION = "0.12.0-beta007";
 const ASSET_ROOT = "/zont_local_panel/assets";
 const BOILER_CASING_IMAGE = `${ASSET_ROOT}/zont-boiler-casing-v0812.webp?v=${ASSET_VERSION}`;
 const DHW_SHELL_IMAGE = `${ASSET_ROOT}/zont-dhw-shell-v0812.webp?v=${ASSET_VERSION}`;
@@ -2355,7 +2355,7 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
       background:color-mix(in srgb,#8a7969 6%,var(--primary-background-color,#f6f5f3));
       border-radius:14px;
     }
-    .overview > *, .overview-middle > *{min-width:0}
+    .overview > *{min-width:0}
     .overview-hero{display:flex;align-items:start;justify-content:space-between;gap:12px}
     .overview-hero > div:first-child{flex:1;min-width:0}
     .overview-hero h1{font-size:clamp(23px,3.8cqi,34px);margin:0;line-height:1.2;font-weight:700}
@@ -2398,7 +2398,10 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
     .overview-kpi .overview-value.is-missing{font-size:15px;line-height:1.3}
     .overview-kpi small{line-height:1.3;overflow-wrap:anywhere}
     .overview-kpi .overview-label ha-icon{color:inherit}
-    .overview-middle{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+    .overview-telemetry,.overview-operation,.overview-operation-side{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+    .overview-operation > *, .overview-operation-side > *{min-width:0}
+    .overview-heating-panel .overview-nodes{border:0;border-radius:0}
+    .overview-heating-panel .overview-node{padding-inline:1px}
     .overview-panel{margin:0;padding:14px}
     .overview-panel h2{margin:0 0 10px;font-size:17px;font-weight:650}
     .overview-chart-panel{container-type:inline-size}
@@ -2421,25 +2424,29 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
     .overview-equipment-grid + small{margin-top:8px}
     .nikas-shell[data-zont-header="wide"] .overview{gap:9px;padding:12px}
     .nikas-shell[data-zont-header="wide"] .overview-hero h1{font-size:clamp(30px,3.2cqi,42px)}
-    .nikas-shell[data-zont-header="wide"] .overview-middle{grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:9px}
+    .nikas-shell[data-zont-header="wide"] .overview-operation{
+      grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:9px;align-items:start;
+    }
+    .nikas-shell[data-zont-header="wide"] :is(.overview-telemetry,.overview-operation-side){gap:8px}
+    .nikas-shell[data-zont-header="wide"] .overview-telemetry{grid-template-columns:repeat(7,minmax(0,1fr))}
+    .nikas-shell[data-zont-header="wide"] .overview-kpis{grid-column:span 3;gap:8px}
+    .nikas-shell[data-zont-header="wide"] .overview-secondary{grid-column:span 4}
     .nikas-shell[data-zont-header="wide"] .overview-panel{padding:9px 11px}
     .nikas-shell[data-zont-header="wide"] .overview-panel h2{margin-bottom:6px}
     .nikas-shell[data-zont-header="wide"] .overview-temperature-chart{max-block-size:180px}
     .nikas-shell[data-zont-header="wide"] .overview-kpi{padding:8px 11px}
-    .nikas-shell[data-zont-header="wide"] .overview-kpi .overview-value{margin:4px 0 2px}
+    .nikas-shell[data-zont-header="wide"] .overview-kpi .overview-value{font-size:21px;margin:4px 0 2px}
     .nikas-shell[data-zont-header="wide"] .overview-equipment-item{padding:5px 8px}
     .nikas-shell[data-zont-header="wide"] .overview-equipment-status{margin-top:4px}
     .nikas-shell[data-zont-header="wide"] .overview-equipment-grid + small{margin-top:5px}
-    .nikas-shell[data-zont-header="wide"] .overview-secondary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+    .nikas-shell[data-zont-header="wide"] .overview-secondary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
     .nikas-shell[data-zont-header="wide"] .overview-secondary :is(.overview-floors,.overview-metrics){display:contents}
     .nikas-shell[data-zont-header="wide"] .overview-secondary :is(.overview-floor,.overview-metric){padding:8px 10px}
     .nikas-shell[data-zont-header="wide"] .overview-secondary .overview-value{font-size:21px;margin:4px 0 2px}
-    .nikas-shell[data-zont-header="wide"] .overview-secondary .overview-value span{font-size:13px}
-    .nikas-shell[data-zont-header="wide"] .overview-section-title{margin:2px 2px 0}
+    .nikas-shell[data-zont-header="wide"] .overview-telemetry .overview-value span{font-size:13px}
     .nikas-shell[data-zont-header="wide"] .overview-node{min-height:44px;padding-block:6px}
     @container zont-overview (max-width:520px){
       .overview{padding:10px;gap:10px}
-      .overview-middle{gap:10px}
       .overview-kpis,.overview-equipment-grid{gap:6px}
       .overview-kpi,.overview-equipment-item{padding:8px}
       .overview-kpi .overview-label{gap:3px;font-size:12px}
@@ -2463,7 +2470,7 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
     .overview-floors{grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:8px}
     .overview-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
     .daily button.overview-floor{display:block;text-align:start;width:100%;border:1px solid var(--divider-color);border-radius:16px;color:var(--primary-text-color);padding:14px}.overview-floor small{overflow-wrap:anywhere}
-    .overview-metrics .overview-value{font-size:21px}.overview-metrics .overview-value span{font-size:13px}.overview-metric{min-width:0;padding:14px;border-radius:16px;border:1px solid var(--divider-color);background:var(--card-background-color)}.overview-label{display:flex;align-items:center;gap:7px;color:var(--secondary-text-color);font-size:13px}.overview-label ha-icon{--mdc-icon-size:18px;color:var(--primary-color)}.overview-value{display:flex;align-items:baseline;flex-wrap:wrap;gap:5px;font-size:27px;font-weight:600;margin:8px 0 5px;font-variant-numeric:tabular-nums}.overview-value span{font-size:17px;font-weight:400;white-space:nowrap}.overview-metric small{font-size:12px;line-height:1.3;overflow-wrap:anywhere}.overview-section-title{display:flex;align-items:center;justify-content:space-between;margin:18px 2px 8px}.overview-section-title h2{font-size:16px;margin:0}.overview-nodes{overflow:hidden;border:1px solid var(--divider-color);border-radius:16px;background:var(--card-background-color)}.overview-node{display:grid;grid-template-columns:26px minmax(0,1fr) auto;align-items:center;gap:10px;padding:13px;border-bottom:1px solid var(--divider-color);min-height:54px}.overview-node:last-child{border:0}.overview-node > ha-icon{--mdc-icon-size:22px;color:var(--node-color,var(--primary-color))}.overview-node strong{font-size:14px;font-weight:500}.overview-node > span{font-size:12px;color:var(--node-color,var(--secondary-text-color))}.overview-empty{padding:14px;color:var(--secondary-text-color);font-size:13px}
+    .overview-metrics .overview-value{font-size:21px}.overview-metrics .overview-value span{font-size:13px}.overview-metric{min-width:0;padding:14px;border-radius:16px;border:1px solid var(--divider-color);background:var(--card-background-color)}.overview-label{display:flex;align-items:center;gap:7px;color:var(--secondary-text-color);font-size:13px}.overview-label ha-icon{--mdc-icon-size:18px;color:var(--primary-color)}.overview-value{display:flex;align-items:baseline;flex-wrap:wrap;gap:5px;font-size:27px;font-weight:600;margin:8px 0 5px;font-variant-numeric:tabular-nums}.overview-value span{font-size:17px;font-weight:400;white-space:nowrap}.overview-metric small{font-size:12px;line-height:1.3;overflow-wrap:anywhere}.overview-nodes{overflow:hidden;border:1px solid var(--divider-color);border-radius:16px;background:var(--card-background-color)}.overview-node{display:grid;grid-template-columns:26px minmax(0,1fr) auto;align-items:center;gap:10px;padding:13px;border-bottom:1px solid var(--divider-color);min-height:54px}.overview-node:last-child{border:0}.overview-node > ha-icon{--mdc-icon-size:22px;color:var(--node-color,var(--primary-color))}.overview-node strong{font-size:14px;font-weight:500}.overview-node > span{font-size:12px;color:var(--node-color,var(--secondary-text-color))}.overview-empty{padding:14px;color:var(--secondary-text-color);font-size:13px}
     .overview-node.is-on{--node-color:color-mix(in srgb,#ec7b2f 60%,var(--primary-text-color))}
     .overview-node.is-off{--node-color:color-mix(in srgb,var(--primary-color,#03a9cf) 60%,var(--primary-text-color))}
     .overview-node.is-unavailable{--node-color:var(--secondary-text-color)}
@@ -2674,7 +2681,9 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
         : "";
       return `<div class="overview-node ${tone} has-reading"><ha-icon icon="mdi:power-socket-eu" aria-hidden="true"></ha-icon><strong>${escape(outlet.label)}</strong>${reading}<span class="overview-node-status">${status}</span>${range}</div>`;
     }).join("");
-    const heating = outlets ? `<div class="overview-section-title"><h2>Электрообогрев</h2></div><div class="overview-nodes">${outlets}</div>` : "";
+    const heating = outlets ? `<section class="overview-panel overview-heating-panel">
+      <h2>Электрообогрев</h2><div class="overview-nodes">${outlets}</div>
+    </section>` : "";
     const kpis = [indoor,outdoor,supply].map(m => '<div class="overview-kpi">'+metricBody(m)+'</div>').join("");
     const viewButtons = [["phone","Телефон","mdi:cellphone"],["desktop","ПК","mdi:monitor"]].map(([mode,label,icon]) =>
       `<button type="button" data-zont-view-mode="${mode}" aria-label="${label}" aria-pressed="${mode === this._zontViewMode}" title="${label}"><ha-icon icon="${icon}" aria-hidden="true"></ha-icon></button>`).join("");
@@ -2697,30 +2706,31 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
           </button>
         </div>
       </div>
-      <div class="overview-kpis">${kpis}</div>
-      <div class="overview-middle">
-        <section class="overview-panel overview-chart-panel">
-          <h2>Температура за 24 часа</h2>
-          <small class="overview-chart-source">Гостиная</small>
-          ${this._overviewTemperatureChart(indoor)}
-        </section>
-        <section class="overview-panel overview-contours-panel">
-          <h2>Контуры</h2><div class="overview-nodes">${nodeRows}</div>
-        </section>
-      </div>
-      <section class="overview-panel overview-equipment-summary">
-        <h2>Оборудование</h2><div class="overview-equipment-grid">${equipmentSummary}</div>
-        <small>Активность котлов по состоянию контуров ZONT</small>
-      </section>
-      <div class="overview-panel">${status.diagnostics}</div>
-      <section class="overview-panel">
-        <h2>Дополнительные показания</h2>
+      <section class="overview-telemetry" aria-label="Температуры и давление">
+        <div class="overview-kpis">${kpis}</div>
         <div class="overview-secondary">
           <div class="overview-floors">${floors.map(renderMetric).join("")}</div>
           <div class="overview-metrics">${metrics.slice(1).map(renderMetric).join("")}</div>
         </div>
       </section>
-      ${heating}
+      <section class="overview-panel overview-chart-panel">
+        <h2>Температура за 24 часа</h2>
+        <small class="overview-chart-source">Гостиная</small>
+        ${this._overviewTemperatureChart(indoor)}
+      </section>
+      <div class="overview-operation">
+        <section class="overview-panel overview-contours-panel">
+          <h2>Контуры</h2><div class="overview-nodes">${nodeRows}</div>
+        </section>
+        <div class="overview-operation-side">
+          <section class="overview-panel overview-equipment-summary">
+            <h2>Оборудование</h2><div class="overview-equipment-grid">${equipmentSummary}</div>
+            <small>Активность котлов по состоянию контуров ZONT</small>
+          </section>
+          ${heating}
+        </div>
+      </div>
+      <div class="overview-panel">${status.diagnostics}</div>
     </div>`;
   };
   const overviewHistoryWindow = 24 * 60 * 60 * 1000;
