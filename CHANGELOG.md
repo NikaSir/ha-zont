@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.12.0-beta009
+
+- Place the circuits and electric heating before the 24-hour chart on the Overview.
+- Align boiler and system readouts in matching panels beside the chart.
+- Put outlet thresholds behind an information disclosure while keeping outlet names linked to Home Assistant.
+- Group the statistics summary and history under Статистика. Add Настройка for the browser-local display mode.
+- Frontend cache build b051.
+
 ## 0.12.0-beta008
 
 - Put outdoor, floor and hot water temperatures in the desktop Overview top row. Use the full chart column between the boiler states and the supply and pressure readings.

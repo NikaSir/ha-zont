@@ -42,7 +42,7 @@ const tick = () => new Promise(resolve => setImmediate(resolve));
 
 (async () => {
   const p = make();
-  assert.deepEqual(Array.from(p._tabs(), t => t.id), ['overview','climate','zones','statistics','history']);
+  assert.deepEqual(Array.from(p._tabs(), t => t.id), ['overview','climate','zones','statistics','settings']);
   p.locationTab = 'equipment';
   assert.equal(p._tabFromLocation(), 'statistics', 'saved Equipment links migrate to Statistics');
   const calls = [];

@@ -25,7 +25,7 @@ p._hass.callService=()=>commands++;
 p._pressMode('button.test');
 p._bindWorkActionsV095({});
 assert.equal(commands,0);
-assert.deepEqual(Array.from(p._tabs(),t=>t.id),['overview','climate','zones','statistics','history']);
+assert.deepEqual(Array.from(p._tabs(),t=>t.id),['overview','climate','zones','statistics','settings']);
 p._config = () => ({
  zone_entities:['climate.b'],
  zone_room_sources:{'climate.b':{temperature:'sensor.b_room',selector:'select.b_source'}},
@@ -99,7 +99,7 @@ const radiatorFault=measured('binary_sensor.radiator_pump_fault','Ошибка �
 radiatorFault.state.attributes.device_class='problem';
 assert.equal(p._dailyOverviewModel([radiatorFault]).nodes.length,0,'a pump fault does not indicate operation');
 assert.ok(nodeRow(p._dailyOverview([...fixture,signal,radiatorFault],[]),'Радиаторы').startsWith('is-off'),'a fault does not obscure the circuit signal');
-assert.equal((overview.match(/class="overview-metric"/g)||[]).length,4);
+assert.equal((overview.match(/class="overview-metric"/g)||[]).length,2);
 assert.doesNotMatch(overview,/В доме|Бойлер ГВС/);
 assert.equal((overview.match(/icon="mdi:fire"/g)||[]).length,2);
 assert.equal((overview.match(/data-climate-room=/g)||[]).length,2);

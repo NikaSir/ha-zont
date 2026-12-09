@@ -17,6 +17,10 @@
   const warning = text => `<div class="ht-warning">${esc(text)}</div>`;
   const styles = `<style>
     .ht{max-width:660px;margin:0 auto;color:var(--primary-text-color)}.ht-title{font-size:24px!important;margin:0 0 16px!important}.ht h3{font-size:14px;font-weight:500;color:var(--secondary-text-color);margin:17px 0 9px}.ht-card{background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:16px;overflow:hidden;margin:0 0 10px}.ht-pad{padding:15px}.ht-head{display:flex;justify-content:space-between;align-items:start;gap:10px;font-size:16px;font-weight:500}.ht small{font-size:12px;line-height:1.45;color:var(--secondary-text-color)}.ht-status{font-size:12px;color:var(--secondary-text-color);font-weight:400}.ht-heating{color:var(--warning-color,#d78c35)}.ht-values{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:16px}.ht-values>div+div{border-left:1px solid var(--divider-color);padding-left:14px}.ht-values strong{font-size:27px;display:block;margin-top:4px;font-weight:500;font-variant-numeric:tabular-nums}.ht-values em{font-style:normal;font-size:15px}.ht-foot{border-top:1px solid var(--divider-color);padding-top:10px;margin-top:12px;font-size:12px;color:var(--secondary-text-color)}.ht-line{display:flex;justify-content:space-between;gap:14px;align-items:center;min-height:40px;padding:8px 0;border-bottom:1px solid var(--divider-color);font-size:13px;overflow-wrap:anywhere}.ht-line:last-child{border:0}.ht-line span{color:var(--secondary-text-color)}.ht-line strong{font-size:13px;font-weight:500;text-align:right;min-width:0}.ht summary{list-style:none;padding:13px 15px;min-height:48px;font-size:14px;display:flex;justify-content:space-between;gap:10px;align-items:center}.ht summary::-webkit-details-marker{display:none}.ht summary:after{content:'⌄';color:var(--secondary-text-color)}.ht details[open]>summary:after{content:'⌃'}.ht-detail{padding:0 15px 14px}.ht-warning{padding:12px 14px;border-radius:14px;background:color-mix(in srgb,var(--warning-color,#d78c35) 12%,var(--card-background-color));font-size:13px;margin-bottom:12px}.ht-count{font-size:13px;color:var(--secondary-text-color);margin-bottom:15px}.ht-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.ht-pills{display:flex;gap:4px;padding:4px;border-radius:12px;background:var(--secondary-background-color);margin-bottom:12px}.ht .ht-pills button{flex:1;min-width:0;border:0;background:transparent;color:var(--secondary-text-color);font-size:13px;padding:7px 5px;min-height:40px}.ht .ht-pills button[aria-pressed=true]{background:var(--card-background-color);color:var(--primary-color)}.ht-chart{display:block;width:100%;height:auto}.ht-chart text{fill:var(--secondary-text-color);font-size:12px}.ht-range{font-size:12px;color:var(--secondary-text-color);padding:8px 0}.ht-band{height:12px;background:var(--secondary-background-color);border-radius:4px;position:relative;overflow:hidden;margin:8px 0 14px}.ht-band i{position:absolute;top:0;height:100%;background:var(--primary-color);border-radius:2px}.ht-source-id{font-size:11px;overflow-wrap:anywhere;display:block;color:var(--secondary-text-color)}
+    .ht .ht-section-choice{max-width:22rem}
+    .ht-settings .ht-pills{margin-top:8px}
+    .ht-settings .ht-pills button{display:inline-flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;min-height:44px}
+    .ht-settings ha-icon{--mdc-icon-size:18px}
     .ht-inline-diagnostics{border-top:1px solid var(--divider-color)}.ht > .ht-card,.ht-grid > .ht-card{min-width:0}
     .ht-count .ht-offline{color:var(--error-color,#d64545)}
     .ht-zone-title{min-width:0;min-height:44px;margin:-12px 0;padding:12px 0;border:0;background:transparent;color:inherit;font:inherit;text-align:start;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--primary-color);overflow-wrap:anywhere;cursor:pointer}
@@ -75,8 +79,16 @@
     if(view.__htBound)return;
     view.__htBound=true;
     view.addEventListener('click',event=>{
-      const button=event.target.closest?.('button[data-ht-metric],button[data-ht-period],button[data-climate-room],button[data-ht-zone-entity]');
+      const button=event.target.closest?.('button[data-ht-section],button[data-ht-metric],button[data-ht-period],button[data-climate-room],button[data-ht-zone-entity]');
       if(!button || !view.contains(button))return;
+      const section=button.dataset.htSection;
+      if(section){
+        if(section!==this._active){
+          this._htSectionFocus=section;
+          this._selectTab(section);
+        }
+        return;
+      }
       const entityId=button.dataset.htZoneEntity;
       if(entityId){
         if(entityId.startsWith('climate.')&&this._config().zone_entities?.includes(entityId)){
@@ -106,6 +118,12 @@
   p._render = function() {
     render.call(this);
     const shell=this.__zontShellV095;
+    if(this._htSectionFocus){
+      if(this._htSectionFocus===shell?.active){
+        shell.views.get(shell.active)?.querySelector('[data-ht-section][aria-pressed="true"]')?.focus({preventScroll:true});
+      }
+      this._htSectionFocus=null;
+    }
     if(shell?.active==='overview' && !this._overviewReportTimer){
       this._overviewReportTimer=setTimeout(()=>{
         this._overviewReportTimer=null;
@@ -369,8 +387,24 @@
   };
   p._content=function(active,items){
     if(active.id==='overview')return baseContent.call(this,active,items);
-    const zones=this._dailyZones();
-    const html=active.id==='zones'?this._htZones(zones):active.id==='statistics'?this._htStatistics(items):active.id==='history'?this._htHistory(items):this._htClimate();
+    let html;
+    if(active.id==='statistics'||active.id==='history'){
+      const sections=[['statistics','Сводка'],['history','История']];
+      const buttons=sections.map(([id,label])=>
+        `<button type="button" data-ht-section="${id}" aria-pressed="${active.id===id}">${label}</button>`).join('');
+      html=`<div class="ht-pills ht-section-choice" role="group" aria-label="Раздел статистики">${buttons}</div>`+
+        (active.id==='statistics'?this._htStatistics(items):this._htHistory(items));
+    }else if(active.id==='settings'){
+      html=title('Настройка')+`<section class="ht-card ht-pad ht-settings">
+        <h3>Вид панели</h3>
+        <div class="ht-pills" role="group" aria-label="Вид панели">${this._zontViewButtons(true)}</div>
+        <small>Авто подбирает вид по ширине панели. Выбор сохраняется в этом браузере.</small>
+      </section>`;
+    }else if(active.id==='zones'){
+      html=this._htZones(this._dailyZones());
+    }else{
+      html=this._htClimate();
+    }
     return `${styles}<div class="ht">${html}</div>`;
   };
 })();
