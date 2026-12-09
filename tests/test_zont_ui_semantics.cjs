@@ -157,14 +157,14 @@ assert.match(fullSource, /grid-template-columns:10px minmax\(0,1fr\)/, "connecti
 assert.match(fullSource, /device\.sw_version/, "device facts must be registry-backed");
 assert.equal((fullSource.match(/\.callService\(/g)||[]).length,1, "manual telemetry refresh is the only direct service call");
 assert.match(fullSource, /hass\.callService\("homeassistant", "update_entity",/, "the only direct service refreshes telemetry");
-assert.equal((fullSource.match(/['"]hass-more-info['"]/g)||[]).length,1,"only the thermostat title opens native entity details");
+assert.equal((fullSource.match(/['"]hass-more-info['"]/g)||[]).length,2,"thermostat and heating outlet names open native entity details");
 
 const equipmentMarkup = source.indexOf('<div class="z82-equipment-grid">');
 const boilerOne = source.indexOf('boilerCard(1, "основной + ГВС"', equipmentMarkup);
 const boilerTwo = source.indexOf('boilerCard(2, "резервный"', equipmentMarkup);
 const dhw = source.indexOf("${dhwCard}", equipmentMarkup);
 assert.ok(equipmentMarkup >= 0 && boilerOne > equipmentMarkup && boilerTwo > boilerOne && dhw > boilerTwo,
-  "overview order must remain Boiler 1, Boiler 2, DHW tank");
+  "hydraulic equipment order must remain Boiler 1, Boiler 2, DHW tank");
 assert.match(fullSource, /grid-template-columns:minmax\(0,\.92fr\) minmax\(0,\.92fr\) minmax\(0,1\.16fr\)!important/,
   "phone equipment layout must remain a three-column row");
 assert.match(fullSource, /\.z82-dhw-card\{grid-column:auto!important\}/,

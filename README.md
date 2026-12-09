@@ -6,7 +6,7 @@
 
 ZONT Local & UI for Home Assistant.
 
-UI **0.12.0-beta007 / b049** provides five read-only tabs: Обзор, Климат, Зоны, Статистика, История. The Overview shows live indoor, outdoor and main-boiler supply temperatures, a 24-hour Recorder chart, circuit states and an equipment summary. Журнал opens the History tab at the 24-hour living-room view. The Statistics tab includes detailed equipment measurements and diagnostics.
+UI **0.12.0-beta008 / b050** provides five read-only tabs: Обзор, Климат, Зоны, Статистика, История. The Overview shows outdoor, floor and hot water temperatures, a 24-hour Recorder chart flanked by boiler states and supply and pressure readings, plus circuit and electric heating states. Журнал opens the History tab at the 24-hour living-room view. The Statistics tab includes detailed equipment measurements and diagnostics.
 
 The Overview's **Вид** buttons remember the selected layout in each browser. Press the active device icon again to return to automatic layout. **Авто** is the default and selects desktop at a panel width of 900 CSS pixels, taking the Home Assistant sidebar into account. **Телефон** uses a compact work area and bottom navigation. **ПК** places the tabs above the work area. At a desktop panel width of at least 900 CSS pixels, Home Assistant NikaS and the tabs share a header row. The brand opens the parent dashboard and shows versions in a tooltip. The Overview puts readings at the top, then the full-width 24-hour chart. Below the chart, desktop view places circuits alongside the equipment and electric heating column.
 

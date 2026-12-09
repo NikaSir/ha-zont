@@ -85,6 +85,8 @@ assert.ok(p._htZoneCard(zone).includes('Гардероб'));
 assert.match(p._htZoneCard(zone),/<button[^>]+data-ht-zone-entity="climate.a"[^>]*>Гардероб<\/button>/);
 assert.ok(!p._htZoneCard(zone).includes('technical device name'));
 assert.ok(p._htZoneCard(zone).includes('0,0'));
+assert.match(p._htZoneCard({...zone,usesInternalSensor:true,roomTemperatureEntity:'sensor.room_temp'}), /Датчик комнаты.*Внутренний датчик/);
+assert.doesNotMatch(p._htZoneCard(zone), /Внутренний датчик/);
 assert.ok(p._htZones([{...zone,active:false,missing:true,current:null}]).includes('Нет связи'));
 assert.match(p._htZones([{...zone,active:false,missing:true,current:24.1}]),/24,1 °C · датчик комнаты/);
 assert.match(p._htZoneCard({...zone,sourceNote:'Внешний датчик: термоголовка не получает данные',sourceWarning:true}), /Внешний датчик: термоголовка не получает данные/);

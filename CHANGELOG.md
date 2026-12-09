@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.0-beta008
+
+- Put outdoor, floor and hot water temperatures in the desktop Overview top row. Use the full chart column between the boiler states and the supply and pressure readings.
+- Open Home Assistant entity details from electric heating outlet names and move the view icons after the journal.
+- Show Climate in two columns on wide screens and identify thermostat heads using their internal sensor.
+- Frontend cache build b050.
+
 ## 0.12.0-beta007
 
 - Group Overview readings above the 24-hour chart and place electric heating beside the circuits, below the equipment.

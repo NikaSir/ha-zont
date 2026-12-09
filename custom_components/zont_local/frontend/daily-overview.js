@@ -31,6 +31,13 @@
     if (view.dataset?.view !== "overview" || view.__overviewBound) return;
     view.__overviewBound = true;
     view.addEventListener("click", event => {
+      const outlet = event.target.closest?.("button[data-overview-outlet]");
+      if (outlet) {
+        outlet.dispatchEvent(new CustomEvent("hass-more-info", {
+          detail: {entityId: outlet.dataset.overviewOutlet}, bubbles: true, composed: true,
+        }));
+        return;
+      }
       if (event.target.closest?.("button[data-overview-history]")) {
         this.__htMetric = "floor1";
         this.__htPeriod = 1;
@@ -58,7 +65,7 @@
       const target = missing ? null : number(a.temperature);
       const action = missing ? null : a.hvac_action;
       return {id, name:config.zone_labels?.[id] || a.friendly_name || id, current, target, missing, sourceNote, sourceWarning,
-        roomTemperatureEntity: roomSource?.temperature,
+        roomTemperatureEntity: roomSource?.temperature, usesInternalSensor: sourceStatus === "local_temperature",
         active: action === "heating", uncertain:missing || current === null || target === null || !["heating", "idle", "off"].includes(action),
         delta:current !== null && target !== null ? current - target : null,
         action:action === "heating" ? "Нагрев" : ["idle", "off"].includes(action) ? "Не нагревается" : "Активность неизвестна"};
@@ -119,68 +126,47 @@
     .overview-journal-wide,.zont-wide[data-zont-layout="desktop"] .overview-journal-narrow{display:none}
     .zont-wide[data-zont-layout="desktop"] .overview-journal-wide{display:inline}
     .overview :is(button,summary):focus-visible{outline:2px solid var(--primary-color,#3278bf);outline-offset:2px}
-    .overview-kpis,.overview-equipment-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-    .overview-kpi,.overview-panel{min-width:0;background:var(--overview-card);border:1px solid var(--overview-edge);border-radius:12px}
-    .overview-kpi{padding:13px 15px}
-    .overview-kpi .overview-value{font-size:clamp(21px,4.2cqi,32px);line-height:1.1;margin:7px 0 3px}
-    .overview-kpi .overview-value span{font-size:clamp(12px,2.4cqi,17px)}
-    .overview-kpi .overview-value.is-missing{font-size:15px;line-height:1.3}
-    .overview-kpi small{line-height:1.3;overflow-wrap:anywhere}
-    .overview-kpi .overview-label ha-icon{color:inherit}
-    .overview-telemetry,.overview-operation,.overview-operation-side{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
-    .overview-operation > *, .overview-operation-side > *{min-width:0}
-    .overview-heating-panel .overview-nodes{border:0;border-radius:0}
-    .overview-heating-panel .overview-node{padding-inline:1px}
-    .overview-panel{margin:0;padding:14px}
-    .overview-panel h2{margin:0 0 10px;font-size:17px;font-weight:650}
-    .overview-chart-panel{container-type:inline-size}
+    .overview-kpis,.overview-equipment-grid,.overview-system-readings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+    .overview-board,.overview-operation{display:grid;gap:9px}
+    .overview-panel{min-width:0;margin:0;padding:11px;background:var(--overview-card);border:1px solid var(--overview-edge);border-radius:12px}
+    .overview-panel h2{margin:0 0 6px;font-size:17px;font-weight:650}
     .overview-chart-panel .overview-chart-source{margin:0 0 6px}
-    .overview-chart-panel svg{display:block;width:100%;height:auto}
-    .overview-temperature-chart text{font-size:clamp(6.5px,calc(18px - 1.5cqi),13px)}
+    .overview-plot{display:grid;grid-template-columns:max-content minmax(0,1fr);column-gap:7px;row-gap:4px;color:var(--overview-muted);font-size:11px}
+    .overview-plot-values,.overview-plot-times{display:flex;justify-content:space-between}
+    .overview-plot-values{flex-direction:column;text-align:end;line-height:1}
+    .overview-plot-times{grid-column:2}
+    .overview-temperature-chart{display:block;width:100%;height:145px}
     .overview-chart-panel .overview-chart-message{min-height:88px;margin:0;display:grid;place-items:center;text-align:center;color:var(--overview-muted)}
-    .overview-contours-panel .overview-nodes{border:none;border-radius:0}
-    .overview-contours-panel .overview-node{padding:8px 1px;min-height:44px}
+    .overview :is(.overview-contours-panel,.overview-heating-panel) .overview-nodes{border:0;border-radius:0}
+    .overview :is(.overview-contours-panel,.overview-heating-panel) .overview-node{padding:5px 1px;min-height:44px}
     .overview-contours-panel .overview-node-status,.overview-equipment-status{
       border-radius:7px;background:color-mix(in srgb,currentColor 8%,var(--overview-card));padding:4px 7px;
     }
-    .overview-equipment-item{min-width:0;padding:8px 10px;border:1px solid var(--overview-edge);border-radius:9px}
-    .overview-equipment-item strong{display:block;font-size:14px;overflow-wrap:break-word}
-    .overview-equipment-status{display:inline-block;margin-top:7px;font-size:12px;color:var(--overview-muted);overflow-wrap:anywhere}
-    .overview-equipment-status.is-active{
+    .overview-equipment-item{min-width:0;padding:6px 8px;border:1px solid var(--overview-edge);border-radius:9px}
+    .overview-equipment-item strong{display:flex;align-items:center;gap:5px;font-size:14px}
+    .overview-equipment-item ha-icon{--mdc-icon-size:18px;color:var(--overview-muted)}
+    .overview-equipment-item.is-active ha-icon{color:var(--warning-color,#ec7b2f)}
+    .overview-equipment-status{display:inline-block;margin-top:4px;font-size:12px;color:var(--overview-muted);overflow-wrap:anywhere}
+    .overview-equipment-item.is-active .overview-equipment-status{
       color:color-mix(in srgb,#28863f 55%,var(--primary-text-color,#151515));
       background:color-mix(in srgb,#329b50 12%,var(--overview-card));
     }
-    .overview-equipment-grid + small{margin-top:8px}
+    .overview-equipment-grid + small{margin-top:5px}
+    .overview .overview-node-link{min-height:44px;padding:0;border:0;border-radius:3px;background:transparent;color:inherit;font:inherit;text-align:start;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
     .nikas-shell[data-zont-header="wide"] .overview{gap:9px;padding:12px}
     .nikas-shell[data-zont-header="wide"] .overview-hero h1{font-size:clamp(30px,3.2cqi,42px)}
-    .nikas-shell[data-zont-header="wide"] .overview-operation{
-      grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:9px;align-items:start;
-    }
-    .nikas-shell[data-zont-header="wide"] :is(.overview-telemetry,.overview-operation-side){gap:8px}
-    .nikas-shell[data-zont-header="wide"] .overview-telemetry{grid-template-columns:repeat(7,minmax(0,1fr))}
-    .nikas-shell[data-zont-header="wide"] .overview-kpis{grid-column:span 3;gap:8px}
-    .nikas-shell[data-zont-header="wide"] .overview-secondary{grid-column:span 4}
+    .nikas-shell[data-zont-header="wide"] .overview-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+    .nikas-shell[data-zont-header="wide"] .overview-board{grid-template-columns:minmax(124px,1fr) minmax(0,4fr) minmax(124px,1fr)}
+    .nikas-shell[data-zont-header="wide"] :is(.overview-equipment-grid,.overview-system-readings){grid-template-columns:minmax(0,1fr);align-content:start}
+    .nikas-shell[data-zont-header="wide"] .overview-operation{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);align-items:start}
     .nikas-shell[data-zont-header="wide"] .overview-panel{padding:9px 11px}
-    .nikas-shell[data-zont-header="wide"] .overview-panel h2{margin-bottom:6px}
-    .nikas-shell[data-zont-header="wide"] .overview-temperature-chart{max-block-size:180px}
-    .nikas-shell[data-zont-header="wide"] .overview-kpi{padding:8px 11px}
-    .nikas-shell[data-zont-header="wide"] .overview-kpi .overview-value{font-size:21px;margin:4px 0 2px}
-    .nikas-shell[data-zont-header="wide"] .overview-equipment-item{padding:5px 8px}
-    .nikas-shell[data-zont-header="wide"] .overview-equipment-status{margin-top:4px}
-    .nikas-shell[data-zont-header="wide"] .overview-equipment-grid + small{margin-top:5px}
-    .nikas-shell[data-zont-header="wide"] .overview-secondary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-    .nikas-shell[data-zont-header="wide"] .overview-secondary :is(.overview-floors,.overview-metrics){display:contents}
-    .nikas-shell[data-zont-header="wide"] .overview-secondary :is(.overview-floor,.overview-metric){padding:8px 10px}
-    .nikas-shell[data-zont-header="wide"] .overview-secondary .overview-value{font-size:21px;margin:4px 0 2px}
-    .nikas-shell[data-zont-header="wide"] .overview-telemetry .overview-value span{font-size:13px}
-    .nikas-shell[data-zont-header="wide"] .overview-node{min-height:44px;padding-block:6px}
+    .nikas-shell[data-zont-header="wide"] .overview-temperature-chart{height:170px}
+    .nikas-shell[data-zont-header="wide"] .overview :is(.overview-floor,.overview-metric){padding:8px 10px}
+    .nikas-shell[data-zont-header="wide"] .overview :is(.overview-kpis,.overview-system-readings) .overview-value{font-size:21px;margin:4px 0 2px}
+    .nikas-shell[data-zont-header="wide"] .overview-value span{font-size:13px}
     @container zont-overview (max-width:520px){
       .overview{padding:10px;gap:10px}
-      .overview-kpis,.overview-equipment-grid{gap:6px}
-      .overview-kpi,.overview-equipment-item{padding:8px}
-      .overview-kpi .overview-label{gap:3px;font-size:12px}
-      .overview-kpi .overview-label ha-icon{--mdc-icon-size:16px}
-      .overview-panel{padding:11px}
+      .overview-kpis,.overview-equipment-grid,.overview-system-readings{gap:6px}
     }
     @container zont-overview (max-width:400px){
       .overview-hero{flex-direction:column;align-items:stretch;gap:8px}
@@ -195,11 +181,8 @@
     .daily .overview-diagnostics{margin:0}
     .overview-diagnostics > summary{min-height:44px;padding:0;align-content:center;font-size:13px}
     .overview-diagnostics small{overflow-wrap:anywhere}.overview-status{font-size:13px;margin-bottom:6px}
-    .overview-floors,.overview-metrics{display:grid;gap:8px}
-    .overview-floors{grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:8px}
-    .overview-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
     .daily button.overview-floor{display:block;text-align:start;width:100%;border:1px solid var(--divider-color);border-radius:16px;color:var(--primary-text-color);padding:14px}.overview-floor small{overflow-wrap:anywhere}
-    .overview-metrics .overview-value{font-size:21px}.overview-metrics .overview-value span{font-size:13px}.overview-metric{min-width:0;padding:14px;border-radius:16px;border:1px solid var(--divider-color);background:var(--card-background-color)}.overview-label{display:flex;align-items:center;gap:7px;color:var(--secondary-text-color);font-size:13px}.overview-label ha-icon{--mdc-icon-size:18px;color:var(--primary-color)}.overview-value{display:flex;align-items:baseline;flex-wrap:wrap;gap:5px;font-size:27px;font-weight:600;margin:8px 0 5px;font-variant-numeric:tabular-nums}.overview-value span{font-size:17px;font-weight:400;white-space:nowrap}.overview-metric small{font-size:12px;line-height:1.3;overflow-wrap:anywhere}.overview-nodes{overflow:hidden;border:1px solid var(--divider-color);border-radius:16px;background:var(--card-background-color)}.overview-node{display:grid;grid-template-columns:26px minmax(0,1fr) auto;align-items:center;gap:10px;padding:13px;border-bottom:1px solid var(--divider-color);min-height:54px}.overview-node:last-child{border:0}.overview-node > ha-icon{--mdc-icon-size:22px;color:var(--node-color,var(--primary-color))}.overview-node strong{font-size:14px;font-weight:500}.overview-node > span{font-size:12px;color:var(--node-color,var(--secondary-text-color))}.overview-empty{padding:14px;color:var(--secondary-text-color);font-size:13px}
+    .overview-metric{min-width:0;padding:14px;border-radius:16px;border:1px solid var(--divider-color);background:var(--card-background-color)}.overview-label{display:flex;align-items:center;gap:7px;color:var(--secondary-text-color);font-size:13px}.overview-label ha-icon{--mdc-icon-size:18px;color:var(--primary-color)}.overview-value{display:flex;align-items:baseline;flex-wrap:wrap;gap:5px;font-size:27px;font-weight:600;margin:8px 0 5px;font-variant-numeric:tabular-nums}.overview-value span{font-size:17px;font-weight:400;white-space:nowrap}.overview-metric small{font-size:12px;line-height:1.3;overflow-wrap:anywhere}.overview-nodes{overflow:hidden;border:1px solid var(--divider-color);border-radius:16px;background:var(--card-background-color)}.overview-node{display:grid;grid-template-columns:26px minmax(0,1fr) auto;align-items:center;gap:10px;padding:13px;border-bottom:1px solid var(--divider-color);min-height:54px}.overview-node:last-child{border:0}.overview-node > ha-icon{--mdc-icon-size:22px;color:var(--node-color,var(--primary-color))}.overview-node strong{font-size:14px;font-weight:500}.overview-node > span{font-size:12px;color:var(--node-color,var(--secondary-text-color))}.overview-empty{padding:14px;color:var(--secondary-text-color);font-size:13px}
     .overview-node.is-on{--node-color:color-mix(in srgb,#ec7b2f 60%,var(--primary-text-color))}
     .overview-node.is-off{--node-color:color-mix(in srgb,var(--primary-color,#03a9cf) 60%,var(--primary-text-color))}
     .overview-node.is-unavailable{--node-color:var(--secondary-text-color)}
@@ -212,7 +195,7 @@
     @media (prefers-reduced-motion:no-preference){.overview-node.is-on .overview-node-pump ha-icon{animation:overview-pump-spin 1.4s linear infinite}}
     .overview-node > .overview-node-power{color:var(--primary-text-color);text-align:center;font-variant-numeric:tabular-nums}
     .overview-node > .overview-node-power.is-missing{color:var(--secondary-text-color)}
-    @container nikas-panel (max-width:400px){.daily{padding:10px}.daily-row{padding:12px;gap:8px}.daily-row strong{font-size:14px}.overview-metrics{gap:5px}.overview-metrics .overview-metric{padding:8px}.overview-metrics .overview-label{gap:3px;font-size:11px}.overview-metrics .overview-label ha-icon{--mdc-icon-size:15px}.overview-metric{padding:12px}.overview-value{font-size:25px}}
+    @container nikas-panel (max-width:400px){.daily{padding:10px}.daily-row{padding:12px;gap:8px}.daily-row strong{font-size:14px}.overview :is(.overview-metric,button.overview-floor){padding:9px}.overview-label{gap:4px}.overview-label ha-icon{--mdc-icon-size:16px}.overview-value{font-size:25px}}
     @container nikas-panel (max-width:400px){.overview-node.has-reading{--overview-node-icon-width:22px;column-gap:6px;padding-inline:9px}}
   </style>`;
   p._dailyZoneRow = function(z) {
@@ -342,7 +325,6 @@
   p._dailyOverview = function(items, zones) {
     const {floors,metrics,nodes} = this._dailyOverviewModel(items);
     const equipment = this._htEquipmentModel?.(items);
-    const indoor = {...floors[0],label:"В доме",icon:"mdi:home-thermometer-outline",note:"Гостиная"};
     const outdoor = {...metrics[0],icon:"mdi:weather-snowy"};
     const supply = metric("Подача",equipment?.supply,"mdi:radiator","Основной котёл");
     const readings = [...floors,...metrics,...(supply.item ? [supply] : [])];
@@ -389,14 +371,12 @@
       return "Нет данных";
     };
     const dhw = metrics[1];
-    const dhwReading = dhw.value === null ? "Нет данных" :
-      dhw.value.toLocaleString("ru",{maximumFractionDigits:2})+"\u00a0"+(dhw.item.state.attributes?.unit_of_measurement || "");
     const equipmentSummary = [
       ["Котёл 1",boilerStatus(equipment?.boilerActivity)],
       ["Котёл 2",boilerStatus(equipment?.reserveActivity)],
-      ["Бойлер ГВС",dhwReading],
-    ].map(([label,state]) => '<div class="overview-equipment-item"><strong>'+escape(label)+
-      '</strong><span class="overview-equipment-status'+(state==="Активен" ? ' is-active' : '')+'">'+escape(state)+'</span></div>').join("");
+    ].map(([label,state]) => `<div class="overview-equipment-item${state === "Активен" ? " is-active" : ""}">
+      <strong><ha-icon icon="mdi:fire" aria-hidden="true"></ha-icon>${escape(label)}</strong>
+      <span class="overview-equipment-status">${escape(state)}</span></div>`).join("");
     const states = this._hass?.states || {};
     const outlets = (this._config().heating_outlets || []).map(outlet => {
       const state = states[outlet.entity_id]?.state;
@@ -408,12 +388,12 @@
       const range = Number.isFinite(outlet.on_below) && Number.isFinite(outlet.off_above)
         ? `<small>Вкл. ниже ${outlet.on_below.toLocaleString("ru")} °C · Выкл. выше ${outlet.off_above.toLocaleString("ru")} °C</small>`
         : "";
-      return `<div class="overview-node ${tone} has-reading"><ha-icon icon="mdi:power-socket-eu" aria-hidden="true"></ha-icon><strong>${escape(outlet.label)}</strong>${reading}<span class="overview-node-status">${status}</span>${range}</div>`;
+      return `<div class="overview-node ${tone} has-reading"><ha-icon icon="mdi:power-socket-eu" aria-hidden="true"></ha-icon><strong><button type="button" class="overview-node-link" data-overview-outlet="${escape(outlet.entity_id)}">${escape(outlet.label)}</button></strong>${reading}<span class="overview-node-status">${status}</span>${range}</div>`;
     }).join("");
     const heating = outlets ? `<section class="overview-panel overview-heating-panel">
       <h2>Электрообогрев</h2><div class="overview-nodes">${outlets}</div>
     </section>` : "";
-    const kpis = [indoor,outdoor,supply].map(m => '<div class="overview-kpi">'+metricBody(m)+'</div>').join("");
+    const kpis = [outdoor,...floors,dhw].map(renderMetric).join("");
     const viewButtons = [["phone","Телефон","mdi:cellphone"],["desktop","ПК","mdi:monitor"]].map(([mode,label,icon]) =>
       `<button type="button" data-zont-view-mode="${mode}" aria-label="${label}" aria-pressed="${mode === this._zontViewMode}" title="${label}"><ha-icon icon="${icon}" aria-hidden="true"></ha-icon></button>`).join("");
     return `<div class="overview">
@@ -427,37 +407,34 @@
           ${hasIssue ? `<small>${escape(title+" · "+notes.join(" · "))}</small>` : '<small class="overview-compact-subtitle">ZONT</small>'}
         </div>
         <div class="overview-actions">
-          <div class="overview-view-choice" role="group" aria-label="Вид" title="Авто, когда обе кнопки выключены"><span aria-hidden="true">Вид</span>${viewButtons}</div>
           <button type="button" class="overview-journal" data-overview-history>
             <ha-icon icon="mdi:clock-outline" aria-hidden="true"></ha-icon>
             <span class="overview-journal-narrow">Журнал</span>
             <span class="overview-journal-wide">Открыть журнал</span>
           </button>
+          <div class="overview-view-choice" role="group" aria-label="Вид" title="Авто, когда обе кнопки выключены">${viewButtons}</div>
         </div>
       </div>
-      <section class="overview-telemetry" aria-label="Температуры и давление">
-        <div class="overview-kpis">${kpis}</div>
-        <div class="overview-secondary">
-          <div class="overview-floors">${floors.map(renderMetric).join("")}</div>
-          <div class="overview-metrics">${metrics.slice(1).map(renderMetric).join("")}</div>
-        </div>
-      </section>
-      <section class="overview-panel overview-chart-panel">
-        <h2>Температура за 24 часа</h2>
-        <small class="overview-chart-source">Гостиная</small>
-        ${this._overviewTemperatureChart(indoor)}
-      </section>
+      <section class="overview-kpis" aria-label="Температуры">${kpis}</section>
+      <div class="overview-board">
+        <section class="overview-panel overview-equipment-summary">
+          <h2>Котлы</h2><div class="overview-equipment-grid">${equipmentSummary}</div>
+          <small>Активность котлов по состоянию контуров ZONT</small>
+        </section>
+        <section class="overview-panel overview-chart-panel">
+          <h2>Температура за 24 часа</h2>
+          <small class="overview-chart-source">Гостиная</small>
+          ${this._overviewTemperatureChart(floors[0])}
+        </section>
+        <section class="overview-system-readings" aria-label="Подача и давление">
+          ${[supply,metrics[2]].map(renderMetric).join("")}
+        </section>
+      </div>
       <div class="overview-operation">
         <section class="overview-panel overview-contours-panel">
           <h2>Контуры</h2><div class="overview-nodes">${nodeRows}</div>
         </section>
-        <div class="overview-operation-side">
-          <section class="overview-panel overview-equipment-summary">
-            <h2>Оборудование</h2><div class="overview-equipment-grid">${equipmentSummary}</div>
-            <small>Активность котлов по состоянию контуров ZONT</small>
-          </section>
-          ${heating}
-        </div>
+        ${heating}
       </div>
       <div class="overview-panel">${status.diagnostics}</div>
     </div>`;
@@ -481,7 +458,7 @@
     const padding = Math.max(.5, (max - min) * .1);
     const low = min - padding;
     const high = max + padding;
-    const plot = {left:61, right:352, top:15, bottom:111};
+    const plot = {left:0, right:360, top:4, bottom:108};
     const x = time => (plot.left + (time - start) / overviewHistoryWindow * (plot.right - plot.left)).toFixed(1);
     const y = value => (plot.bottom - (value - low) / (high - low) * (plot.bottom - plot.top)).toFixed(1);
     const runs = [];
@@ -509,19 +486,23 @@
 
     const scale = new Intl.NumberFormat("ru", {maximumFractionDigits:1});
     const clock = new Intl.DateTimeFormat("ru", {timeZone, hour:"2-digit", minute:"2-digit"});
-    const guides = [high, (high + low) / 2, low].map(value => `
-      <line x1="${plot.left}" x2="${plot.right}" y1="${y(value)}" y2="${y(value)}" stroke="var(--divider-color,#d7d4d0)" vector-effect="non-scaling-stroke"/>
-      <text x="${plot.left - 7}" y="${y(value)}" dy=".35em" text-anchor="end">${escape(scale.format(value))}${unit ? ` ${escape(unit)}` : ""}</text>`).join("");
-    const timeLabels = [start, start + overviewHistoryWindow / 2, end].map((time, index) =>
-      `<text x="${x(time)}" y="132" text-anchor="${["start", "middle", "end"][index]}">${escape(clock.format(time))}</text>`).join("");
+    const ticks = [high, (high + low) / 2, low];
+    const guides = ticks.map(value =>
+      `<line x1="${plot.left}" x2="${plot.right}" y1="${y(value)}" y2="${y(value)}" stroke="var(--divider-color,#d7d4d0)" vector-effect="non-scaling-stroke"/>`).join("");
+    const valuesLabels = ticks.map(value => `<span>${escape(scale.format(value))}${unit ? ` ${escape(unit)}` : ""}</span>`).join("");
+    const timeLabels = [start, start + overviewHistoryWindow / 2, end].map(time =>
+      `<span>${escape(clock.format(time))}</span>`).join("");
     const trace = runs.map(({path}) => path).join(" ");
     const area = runs.map(({start, end, path}) => `${path}L${end},${plot.bottom}H${start}Z`).join(" ");
-    return `<svg class="overview-temperature-chart" viewBox="0 0 360 138" role="img" aria-label="${escape(label)}: температура за 24 часа">
-      <title>${escape(label)} · последние 24 часа</title>
-      <path d="${area}" fill="var(--overview-chart-accent,#387cb3)" fill-opacity=".16"/>
-      <g fill="var(--secondary-text-color,#5f6368)" font-size="13">${guides}${timeLabels}</g>
-      <path class="overview-temperature-line" d="${trace}" fill="none" stroke="var(--overview-chart-accent,#387cb3)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
-    </svg>`;
+    return `<div class="overview-plot" role="img" aria-label="${escape(label)}: температура за 24 часа">
+      <div class="overview-plot-values" aria-hidden="true">${valuesLabels}</div>
+      <svg class="overview-temperature-chart" viewBox="0 0 360 112" preserveAspectRatio="none" aria-hidden="true">
+        <path d="${area}" fill="var(--overview-chart-accent,#387cb3)" fill-opacity=".16"/>
+        ${guides}
+        <path class="overview-temperature-line" d="${trace}" fill="none" stroke="var(--overview-chart-accent,#387cb3)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+      </svg>
+      <div class="overview-plot-times" aria-hidden="true">${timeLabels}</div>
+    </div>`;
   };
 
   p._overviewTemperatureChart = function(metric) {
