@@ -26,16 +26,20 @@ async function assertOverviewLayout(overview, hostWidth, expectStacked) {
  assert.ok(indoor.x<outdoor.x && outdoor.x<supply.x &&
   [outdoor,supply].every(card=>Math.abs(card.y-indoor.y)<2),
   `three primary measurements share a row at ${hostWidth}px`);
- const middle=overview.locator('.overview-middle');
- const chartPanel=middle.locator('.overview-chart-panel');
- const contoursPanel=middle.locator('.overview-contours-panel');
+ const telemetry=overview.locator('.overview-telemetry');
+ const chartPanel=overview.locator('.overview-chart-panel');
+ const contoursPanel=overview.locator('.overview-contours-panel');
  const equipmentPanel=overview.locator('.overview-equipment-summary');
- const [chart,contours,equipment]=await Promise.all(
-  [chartPanel,contoursPanel,equipmentPanel].map(panel=>panel.boundingBox()));
- assert.ok(chart && contours && equipment,`overview sections are rendered at ${hostWidth}px`);
- assert.ok(chart.y>=indoor.y+indoor.height-1,`chart follows the KPI row at ${hostWidth}px`);
- assert.ok(equipment.y>=Math.max(chart.y+chart.height,contours.y+contours.height)-1,
-  `equipment follows chart and contours at ${hostWidth}px`);
+ const heatingPanel=overview.locator('.overview-heating-panel');
+ const [readings,chart,contours,equipment,heating]=await Promise.all(
+  [telemetry,chartPanel,contoursPanel,equipmentPanel,heatingPanel].map(panel=>panel.boundingBox()));
+ assert.ok(readings && chart && contours && equipment && heating);
+ assert.ok(chart.y>=readings.y+readings.height-1 && Math.abs(chart.width-readings.width)<2,
+  'full-width chart sits below the readings');
+ assert.ok(contours.y>=chart.y+chart.height-1 && equipment.y>=contours.y-1,
+  'equipment and contours follow the chart');
+ assert.ok(heating.y>=equipment.y+equipment.height-1 && Math.abs(heating.x-equipment.x)<2,
+  'electric heating sits directly below equipment');
  const [main,reserve,dhw]=await Promise.all(
   (await equipmentPanel.locator('.overview-equipment-item').all()).map(item=>item.boundingBox()));
  assert.ok(main && reserve && dhw && main.x<reserve.x && reserve.x<dhw.x &&
@@ -46,8 +50,9 @@ async function assertOverviewLayout(overview, hostWidth, expectStacked) {
    contours.y>=chart.y+chart.height-1,`overview sections stack at ${hostWidth}px`);
  }
  if(expectStacked===false) {
-  assert.ok(Math.abs(chart.y-contours.y)<2 && contours.x>=chart.x+chart.width-1,
-   `overview chart and contours share a row at ${hostWidth}px`);
+  assert.ok(Math.abs(equipment.y-contours.y)<2 && equipment.x>=contours.x+contours.width-1,
+   `overview equipment and contours share a row at ${hostWidth}px`);
+  assert.ok(Math.abs(readings.height-indoor.height)<2,'all seven readings share the top row');
  }
  await assertFits(overview,`overview at ${hostWidth}px`);
 }
