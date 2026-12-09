@@ -30,6 +30,29 @@
     .ht-climate-row strong{font-weight:550;overflow-wrap:anywhere}
     .ht-climate-row .ht-reading{font-variant-numeric:tabular-nums;font-weight:500;font-size:13px}
     .ht-climate>details+details{border-top:1px solid var(--divider-color)}
+    .ht{padding:14px}
+    .ht-zone-group,.ht-equipment-cards,.ht-history-body,.ht-history-activity,.ht-filters{display:contents}
+    .nikas-shell[data-zont-header="wide"] .ht{max-width:none;padding:6px 8px}
+    .nikas-shell[data-zont-header="wide"] .ht-title{margin-bottom:8px!important}
+    .nikas-shell[data-zont-header="wide"] .ht h3{margin:9px 0 6px}
+    .nikas-shell[data-zont-header="wide"] .ht-card{margin-bottom:6px;border-radius:12px}
+    .nikas-shell[data-zont-header="wide"] .ht-pad{padding:8px 10px}
+    .nikas-shell[data-zont-header="wide"] .ht summary{min-height:44px;padding:7px 10px}
+    .nikas-shell[data-zont-header="wide"] .ht-line{min-height:30px;padding:4px 0}
+    .nikas-shell[data-zont-header="wide"] .ht-detail{padding:0 10px 8px}
+    .nikas-shell[data-zont-header="wide"] .ht-values{margin-top:6px;gap:8px}
+    .nikas-shell[data-zont-header="wide"] .ht-values strong{font-size:21px;margin-top:1px}
+    .nikas-shell[data-zont-header="wide"] .ht-foot{margin-top:6px;padding-top:5px}
+    .nikas-shell[data-zont-header="wide"] .ht-count{margin-bottom:6px}
+    .nikas-shell[data-zont-header="wide"] :is(.ht-zone-group,.ht-equipment-cards,.ht-history-body,.ht-filters){
+      display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:start;
+    }
+    .nikas-shell[data-zont-header="wide"] .ht-zone-group{grid-template-columns:repeat(3,minmax(0,1fr))}
+    .nikas-shell[data-zont-header="wide"] .ht-history-body{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
+    .nikas-shell[data-zont-header="wide"] .ht-history-activity{display:block}
+    .nikas-shell[data-zont-header="wide"] .ht-history-activity h3{margin-top:0}
+    .nikas-shell[data-zont-header="wide"] .ht-chart{max-block-size:220px}
+    .nikas-shell[data-zont-header="wide"] .ht-pills{margin:0 0 7px}
     @container nikas-panel (max-width:359px){.ht-pad{padding:12px}.ht-head{font-size:15px}.ht-values strong{font-size:24px}.ht-title{font-size:22px!important}}
   </style>`;
   const baseContent = p._content;
@@ -206,15 +229,16 @@
     const rest=idle.filter(z=>!z.sourceWarning&&!z.uncertain);
     const windows=this._htZoneWindows();
     const card=zone=>this._htZoneCard(zone,windows.get(zone.id));
+    const group=list=>'<div class="ht-zone-group">'+list.map(card).join('')+'</div>';
     const zonesToCheck=zones.filter(z=>!z.missing&&(z.uncertain||z.sourceWarning)).length;
     const count=(total,label,tone)=>`<span${total ? ` class="${tone}"` : ''}>${total} ${label}</span>`;
     const summary=[count(active.length,'нагревает','ht-heating'),count(absent.length,'без связи','ht-offline'),
       count(zonesToCheck,zonesToCheck===1?'требует проверки':'требуют проверки','ht-heating')].join(' · ');
     return title('Зоны')+(zones.length?`<div class="ht-count">${summary}</div>`:'')+
-      (active.length?'<h3>Сейчас нагревается</h3>'+active.map(card).join(''):'')+
-      (check.length?'<h3>Требуют проверки</h3>'+check.map(card).join(''):'')+
+      (active.length?'<h3>Сейчас нагревается</h3>'+group(active):'')+
+      (check.length?'<h3>Требуют проверки</h3>'+group(check):'')+
       (absent.length?detail('absent',`Нет связи · ${absent.length} термостата`,absent.map(z=>line(this._htZoneName(z),z.current===null?'Нет данных':`${fmt(z.current)} °C · датчик комнаты`)+inlineDetail('zone-'+z.id,line('Статус термоголовки','Недоступна')+line('Сущность',esc(z.id)))).join('')):'')+
-      (rest.length?detail('rest',`Не нагреваются · ${rest.length}`,rest.map(card).join('')):'')+
+      (rest.length?detail('rest',`Не нагреваются · ${rest.length}`,group(rest)):'')+
       (!zones.length?warning('Термостаты не настроены'):'')+
       (zones.length?'<small>Отклонение от уставки не означает аварию. Режим auto не подтверждает нагрев.</small>':'');
   };
@@ -279,7 +303,7 @@
       line('Циркуляция',signalValue(m.circulation))+(dhwStatus?line(this._dhwSignalV096(dhwStatus)==='readiness'?'Готовность':'Состояние ГВС',esc(this._dhwStatusV096(dhwStatus))):''),
       source('Источник температуры ГВС',m.dhw)+source('Источник циркуляции',m.circulation));
     const scheme=items.length?detail('scheme','Гидравлическая схема',this._systemOverviewV089(items)):'';
-    return (embedded?'<h3 class="bs-equipment-title">Оборудование</h3>':title('Оборудование'))+main+reserve+'<div class="ht-grid">'+circuits+'</div>'+water+scheme;
+    return (embedded?'<h3 class="bs-equipment-title">Оборудование</h3>':title('Оборудование'))+'<div class="ht-equipment-cards">'+main+reserve+'<div class="ht-grid">'+circuits+'</div>'+water+'</div>'+scheme;
   };
   p._htHistoryData=function(items){
     const days=this.__htPeriod===7?7:1, m=this._htEquipmentModel(items), {floors,metrics}=this._dailyOverviewModel(items);
@@ -319,21 +343,21 @@
   p._htHistory=function(items){
     const selected=['floor1','floor2','dhw','outside'].includes(this.__htMetric)?this.__htMetric:'floor1',days=this.__htPeriod===7?7:1;
     const button=(key,name,attr,on)=>`<button type="button" ${attr}="${key}" aria-pressed="${on}">${name}</button>`;
-    const controls=`<div class="ht-pills">${[['floor1','1 этаж'],['floor2','2 этаж'],['outside','На улице'],['dhw','ГВС']].map(([key,name])=>button(key,name,'data-ht-metric',selected===key)).join('')}</div><div class="ht-pills">${button(1,'24 ч','data-ht-period',days===1)}${button(7,'7 дн','data-ht-period',days===7)}</div>`;
+    const controls=`<div class="ht-filters"><div class="ht-pills">${[['floor1','1 этаж'],['floor2','2 этаж'],['outside','На улице'],['dhw','ГВС']].map(([key,name])=>button(key,name,'data-ht-metric',selected===key)).join('')}</div><div class="ht-pills">${button(1,'24 ч','data-ht-period',days===1)}${button(7,'7 дн','data-ht-period',days===7)}</div></div>`;
     const history=this._htHistoryData(items),m=this._htEquipmentModel(items),{floors,metrics}=this._dailyOverviewModel(items);
     if(history.loading && !history.data.length)return title('История')+controls+warning('Загружаю историю…');
     if(history.error && !history.data.length)return title('История')+controls+warning('История недоступна: '+history.error);
     const item={floor1:floors[0].item,floor2:floors[1].item,outside:metrics[0].item,dhw:m.dhw}[selected];
     const series=id=>history.data.find(s=>s[0]?.entity_id===id)||[];
     const name={floor1:floors[0].note,floor2:floors[1].note,outside:'Уличный датчик',dhw:'Горячая вода'}[selected];
-    return title('История')+controls+`<div class="ht-card ht-pad"><div class="ht-head"><span>${name}</span><span>${value(item)}</span></div>${this._htChart(series(item?.entry.entity_id),history,item?.state?.attributes?.unit_of_measurement||'°C')}</div><h3>Активность контуров</h3><div class="ht-card ht-pad">`+
-      [['Радиаторы',m.radiators],['Тёплый пол',m.floor]].map(([name,item])=>`<small>${name}</small>${this._htActivity(series(item?.entry.entity_id),history)}`).join('')+'</div>'+'<small>Полосы означают включение контура. Пропуски не считаются нормальной работой.</small>'+
+    return title('История')+controls+`<div class="ht-history-body"><div class="ht-card ht-pad"><div class="ht-head"><span>${name}</span><span>${value(item)}</span></div>${this._htChart(series(item?.entry.entity_id),history,item?.state?.attributes?.unit_of_measurement||'°C')}</div><div class="ht-history-activity"><h3>Активность контуров</h3><div class="ht-card ht-pad">`+
+      [['Радиаторы',m.radiators],['Тёплый пол',m.floor]].map(([name,item])=>`<small>${name}</small>${this._htActivity(series(item?.entry.entity_id),history)}`).join('')+'</div>'+'<small>Полосы означают включение контура. Пропуски не считаются нормальной работой.</small></div></div>'+
       (history.error ? warning('Не удалось обновить историю. Показаны последние данные.') : '');
   };
   p._content=function(active,items){
     if(active.id==='overview')return baseContent.call(this,active,items);
     const zones=this._dailyZones();
     const html=active.id==='zones'?this._htZones(zones):active.id==='statistics'?this._htStatistics(items):active.id==='history'?this._htHistory(items):this._htClimate();
-    return `${styles}<div class="ht" style="padding:14px">${html}</div>`;
+    return `${styles}<div class="ht">${html}</div>`;
   };
 })();
