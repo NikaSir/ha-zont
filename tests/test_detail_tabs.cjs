@@ -95,7 +95,7 @@ assert.match(idleZones,/data-detail="rest"><summary>Не нагреваются 
 assert.doesNotMatch(idleZones,/Требуют проверки/);
 const warningZones = p._htZones([idle,{...idle,id:'climate.b',sourceWarning:true},{...idle,id:'climate.c',uncertain:true}]);
 assert.match(warningZones,/2 требуют проверки/);
-assert.match(warningZones,/Требуют проверки<\/h3><div class="ht-card" data-zone="climate.b"/);
+assert.match(warningZones,/Требуют проверки<\/h3><div class="ht-zone-group"><div class="ht-card" data-zone="climate.b"/);
 assert.match(warningZones,/data-zone="climate.c".*data-detail="rest"><summary>Не нагреваются · 1/);
 // Use room contacts, including HA's window override on door-class hardware.
 p._devices.set('valve',{area_id:'garage'});

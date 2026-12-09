@@ -32,6 +32,16 @@
     .bs-equipment{border-top:1px solid var(--divider-color);margin-top:22px;padding-top:1px}
     .bs-source{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:10px;padding:9px 0;font-size:12px;border-bottom:1px solid var(--divider-color)}
     .bs-source:last-child{border:0}.bs-source span{color:var(--secondary-text-color)}.bs-source strong{font-weight:500;overflow-wrap:anywhere;text-align:right}
+    .nikas-shell[data-zont-header="wide"] .bs-metrics{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:7px 0}
+    .nikas-shell[data-zont-header="wide"] .bs-metric{padding:7px 9px;border-radius:10px}
+    .nikas-shell[data-zont-header="wide"] .bs-metric>span{min-height:0}
+    .nikas-shell[data-zont-header="wide"] .bs-metric>strong{margin:3px 0;font-size:21px}
+    .nikas-shell[data-zont-header="wide"] .bs-head{margin:6px 0}
+    .nikas-shell[data-zont-header="wide"] .bs-note{padding:6px 9px;margin:6px 0}
+    .nikas-shell[data-zont-header="wide"] .bs-coverage{margin-bottom:5px}
+    .nikas-shell[data-zont-header="wide"] .bs-chart{max-block-size:190px}
+    .nikas-shell[data-zont-header="wide"] .bs-equipment{margin-top:9px}
+    .nikas-shell[data-zont-header="wide"] .bs-equipment-title{margin:8px 0 6px!important}
     @container nikas-panel (max-width:359px){.bs-metrics{gap:8px}.bs-metric{padding:10px}.bs-metric>strong{font-size:20px}}
   </style>`;
 
@@ -139,10 +149,10 @@
     const days = daysOf(this), selected = this.__bsBoiler === 'reserve' ? 'reserve' : 'main';
     const state = this._boilerStatisticsData(), data = state.data || state.contextData;
     const button = (attribute, key, label, active) => `<button type="button" ${attribute}="${key}" aria-pressed="${active}">${label}</button>`;
-    const controls = '<div class="ht-pills bs-controls" aria-label="Котёл">' +
+    const controls = '<div class="ht-filters"><div class="ht-pills bs-controls" aria-label="Котёл">' +
       button('data-bs-boiler','main','Основной',selected==='main') + button('data-bs-boiler','reserve','Резервный',selected==='reserve') + '</div>' +
       '<div class="ht-pills bs-controls" aria-label="Период">' + [[1,'24 часа'],[7,'7 дней'],[30,'30 дней']].map(([key,label]) =>
-        button('data-bs-days',key,label,days===key)).join('') + '</div>';
+        button('data-bs-days',key,label,days===key)).join('') + '</div></div>';
     const boiler = data?.boilers?.find(b => b.id === selected);
     const statisticsSources = [];
     if (state.data && !state.error && boiler) {

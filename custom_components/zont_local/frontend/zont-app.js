@@ -491,8 +491,8 @@
 // The generic renderer is embedded above; no runtime import chain is required.
 
 const ELEMENT_NAME = "zont-local-panel";
-const UI_VERSION = "0.12.0-beta005";
-const ASSET_VERSION = "0.12.0-beta005";
+const UI_VERSION = "0.12.0-beta006";
+const ASSET_VERSION = "0.12.0-beta006";
 const ASSET_ROOT = "/zont_local_panel/assets";
 const BOILER_CASING_IMAGE = `${ASSET_ROOT}/zont-boiler-casing-v0812.webp?v=${ASSET_VERSION}`;
 const DHW_SHELL_IMAGE = `${ASSET_ROOT}/zont-dhw-shell-v0812.webp?v=${ASSET_VERSION}`;
@@ -1597,12 +1597,13 @@ function installV095() {
       }
       if (focused && root.activeElement !== focused) focused.focus({ preventScroll: true });
     };
-    shell.addEventListener("change", (event) => {
-      const control = event.target;
-      if (control?.id !== "zont-view-mode" || !VIEW_MODES.includes(control.value)) return;
-      this._zontViewMode = control.value;
-      try { localStorage.setItem(VIEW_MODE_KEY, control.value); } catch (_error) { /* Apply for this session. */ }
+    shell.addEventListener("click", (event) => {
+      const mode = event.target.closest?.("button[data-zont-view-mode]")?.dataset.zontViewMode;
+      if (mode !== "phone" && mode !== "desktop") return;
+      this._zontViewMode = this._zontViewMode === mode ? "auto" : mode;
+      try { localStorage.setItem(VIEW_MODE_KEY, this._zontViewMode); } catch (_error) { /* Apply for this session. */ }
       applyViewLayout();
+      this._queue();
     });
     const initialView = document.createElement("div");
     initialView.className = "zont-work-view";

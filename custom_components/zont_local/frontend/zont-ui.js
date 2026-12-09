@@ -1,5 +1,5 @@
 // GENERATED FILE. DO NOT EDIT DIRECTLY.
-// ZONT autonomous UI 0.12.0-beta005 production bundle.
+// ZONT autonomous UI 0.12.0-beta006 production bundle.
 // One active shell: zont-local-panel / NikaS shell kit v2.1.
 
 // BEGIN custom_components/zont_local/frontend/nikas-specialized-shell.js
@@ -812,8 +812,8 @@ function navigateNikasShell(path, { captureSource = false } = {}) {
 // The generic renderer is embedded above; no runtime import chain is required.
 
 const ELEMENT_NAME = "zont-local-panel";
-const UI_VERSION = "0.12.0-beta005";
-const ASSET_VERSION = "0.12.0-beta005";
+const UI_VERSION = "0.12.0-beta006";
+const ASSET_VERSION = "0.12.0-beta006";
 const ASSET_ROOT = "/zont_local_panel/assets";
 const BOILER_CASING_IMAGE = `${ASSET_ROOT}/zont-boiler-casing-v0812.webp?v=${ASSET_VERSION}`;
 const DHW_SHELL_IMAGE = `${ASSET_ROOT}/zont-dhw-shell-v0812.webp?v=${ASSET_VERSION}`;
@@ -1918,12 +1918,13 @@ function installV095() {
       }
       if (focused && root.activeElement !== focused) focused.focus({ preventScroll: true });
     };
-    shell.addEventListener("change", (event) => {
-      const control = event.target;
-      if (control?.id !== "zont-view-mode" || !VIEW_MODES.includes(control.value)) return;
-      this._zontViewMode = control.value;
-      try { localStorage.setItem(VIEW_MODE_KEY, control.value); } catch (_error) { /* Apply for this session. */ }
+    shell.addEventListener("click", (event) => {
+      const mode = event.target.closest?.("button[data-zont-view-mode]")?.dataset.zontViewMode;
+      if (mode !== "phone" && mode !== "desktop") return;
+      this._zontViewMode = this._zontViewMode === mode ? "auto" : mode;
+      try { localStorage.setItem(VIEW_MODE_KEY, this._zontViewMode); } catch (_error) { /* Apply for this session. */ }
       applyViewLayout();
+      this._queue();
     });
     const initialView = document.createElement("div");
     initialView.className = "zont-work-view";
@@ -2371,11 +2372,15 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
     }
     .overview-actions{display:flex;align-items:center;gap:8px}
     .overview-view-choice{display:flex;align-items:center;gap:6px;color:var(--overview-muted);font-size:13px}
-    .overview-view-choice select{
-      min-block-size:44px;padding-inline:8px;
-      border:1px solid var(--overview-edge);border-radius:10px;
-      background:var(--overview-card);color:var(--primary-text-color,#20262e);font:inherit;cursor:pointer;
+    .overview-view-choice button{
+      display:grid;place-items:center;inline-size:44px;min-block-size:44px;padding:0;
+      border:1px solid var(--overview-edge);border-radius:8px;
+      background:var(--overview-card);color:var(--primary-text-color,#20262e);cursor:pointer;
     }
+    .overview-view-choice button[aria-pressed="true"]{
+      border-color:currentColor;background:color-mix(in srgb,#ffca28 24%,var(--overview-card));
+    }
+    .overview-view-choice ha-icon{--mdc-icon-size:20px}
     .overview .overview-journal{
       display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;
       padding:8px 14px;background:#ffca28;border:1px solid #ffca28;border-radius:10px;
@@ -2384,7 +2389,7 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
     .overview-journal ha-icon{--mdc-icon-size:19px}
     .overview-journal-wide,.zont-wide[data-zont-layout="desktop"] .overview-journal-narrow{display:none}
     .zont-wide[data-zont-layout="desktop"] .overview-journal-wide{display:inline}
-    .overview :is(button,summary,select):focus-visible{outline:2px solid var(--primary-color,#3278bf);outline-offset:2px}
+    .overview :is(button,summary):focus-visible{outline:2px solid var(--primary-color,#3278bf);outline-offset:2px}
     .overview-kpis,.overview-equipment-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
     .overview-kpi,.overview-panel{min-width:0;background:var(--overview-card);border:1px solid var(--overview-edge);border-radius:12px}
     .overview-kpi{padding:13px 15px}
@@ -2414,8 +2419,24 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
       background:color-mix(in srgb,#329b50 12%,var(--overview-card));
     }
     .overview-equipment-grid + small{margin-top:8px}
-    .zont-wide[data-zont-layout="desktop"] .overview-middle{grid-template-columns:minmax(0,1.75fr) minmax(0,1fr)}
-    .zont-wide[data-zont-layout="desktop"] .overview-temperature-chart{max-block-size:240px}
+    .nikas-shell[data-zont-header="wide"] .overview{gap:9px;padding:12px}
+    .nikas-shell[data-zont-header="wide"] .overview-hero h1{font-size:clamp(30px,3.2cqi,42px)}
+    .nikas-shell[data-zont-header="wide"] .overview-middle{grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:9px}
+    .nikas-shell[data-zont-header="wide"] .overview-panel{padding:9px 11px}
+    .nikas-shell[data-zont-header="wide"] .overview-panel h2{margin-bottom:6px}
+    .nikas-shell[data-zont-header="wide"] .overview-temperature-chart{max-block-size:180px}
+    .nikas-shell[data-zont-header="wide"] .overview-kpi{padding:8px 11px}
+    .nikas-shell[data-zont-header="wide"] .overview-kpi .overview-value{margin:4px 0 2px}
+    .nikas-shell[data-zont-header="wide"] .overview-equipment-item{padding:5px 8px}
+    .nikas-shell[data-zont-header="wide"] .overview-equipment-status{margin-top:4px}
+    .nikas-shell[data-zont-header="wide"] .overview-equipment-grid + small{margin-top:5px}
+    .nikas-shell[data-zont-header="wide"] .overview-secondary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+    .nikas-shell[data-zont-header="wide"] .overview-secondary :is(.overview-floors,.overview-metrics){display:contents}
+    .nikas-shell[data-zont-header="wide"] .overview-secondary :is(.overview-floor,.overview-metric){padding:8px 10px}
+    .nikas-shell[data-zont-header="wide"] .overview-secondary .overview-value{font-size:21px;margin:4px 0 2px}
+    .nikas-shell[data-zont-header="wide"] .overview-secondary .overview-value span{font-size:13px}
+    .nikas-shell[data-zont-header="wide"] .overview-section-title{margin:2px 2px 0}
+    .nikas-shell[data-zont-header="wide"] .overview-node{min-height:44px;padding-block:6px}
     @container zont-overview (max-width:520px){
       .overview{padding:10px;gap:10px}
       .overview-middle{gap:10px}
@@ -2425,7 +2446,7 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
       .overview-kpi .overview-label ha-icon{--mdc-icon-size:16px}
       .overview-panel{padding:11px}
     }
-    @container zont-overview (max-width:360px){
+    @container zont-overview (max-width:400px){
       .overview-hero{flex-direction:column;align-items:stretch;gap:8px}
       .overview-actions{justify-content:space-between}
     }
@@ -2655,8 +2676,8 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
     }).join("");
     const heating = outlets ? `<div class="overview-section-title"><h2>Электрообогрев</h2></div><div class="overview-nodes">${outlets}</div>` : "";
     const kpis = [indoor,outdoor,supply].map(m => '<div class="overview-kpi">'+metricBody(m)+'</div>').join("");
-    const viewOptions = [["auto","Авто"],["phone","Телефон"],["desktop","ПК"]].map(([value,label]) =>
-      `<option value="${value}"${value === (this._zontViewMode || "auto") ? " selected" : ""}>${label}</option>`).join("");
+    const viewButtons = [["phone","Телефон","mdi:cellphone"],["desktop","ПК","mdi:monitor"]].map(([mode,label,icon]) =>
+      `<button type="button" data-zont-view-mode="${mode}" aria-label="${label}" aria-pressed="${mode === this._zontViewMode}" title="${label}"><ha-icon icon="${icon}" aria-hidden="true"></ha-icon></button>`).join("");
     return `<div class="overview">
       <div class="overview-hero">
         <div>
@@ -2668,7 +2689,7 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
           ${hasIssue ? `<small>${escape(title+" · "+notes.join(" · "))}</small>` : '<small class="overview-compact-subtitle">ZONT</small>'}
         </div>
         <div class="overview-actions">
-          <label class="overview-view-choice">Вид <select id="zont-view-mode">${viewOptions}</select></label>
+          <div class="overview-view-choice" role="group" aria-label="Вид" title="Авто, когда обе кнопки выключены"><span aria-hidden="true">Вид</span>${viewButtons}</div>
           <button type="button" class="overview-journal" data-overview-history>
             <ha-icon icon="mdi:clock-outline" aria-hidden="true"></ha-icon>
             <span class="overview-journal-narrow">Журнал</span>
@@ -2694,8 +2715,10 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
       <div class="overview-panel">${status.diagnostics}</div>
       <section class="overview-panel">
         <h2>Дополнительные показания</h2>
-        <div class="overview-floors">${floors.map(renderMetric).join("")}</div>
-        <div class="overview-metrics">${metrics.slice(1).map(renderMetric).join("")}</div>
+        <div class="overview-secondary">
+          <div class="overview-floors">${floors.map(renderMetric).join("")}</div>
+          <div class="overview-metrics">${metrics.slice(1).map(renderMetric).join("")}</div>
+        </div>
       </section>
       ${heating}
     </div>`;
@@ -2895,6 +2918,29 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
     .ht-climate-row strong{font-weight:550;overflow-wrap:anywhere}
     .ht-climate-row .ht-reading{font-variant-numeric:tabular-nums;font-weight:500;font-size:13px}
     .ht-climate>details+details{border-top:1px solid var(--divider-color)}
+    .ht{padding:14px}
+    .ht-zone-group,.ht-equipment-cards,.ht-history-body,.ht-history-activity,.ht-filters{display:contents}
+    .nikas-shell[data-zont-header="wide"] .ht{max-width:none;padding:6px 8px}
+    .nikas-shell[data-zont-header="wide"] .ht-title{margin-bottom:8px!important}
+    .nikas-shell[data-zont-header="wide"] .ht h3{margin:9px 0 6px}
+    .nikas-shell[data-zont-header="wide"] .ht-card{margin-bottom:6px;border-radius:12px}
+    .nikas-shell[data-zont-header="wide"] .ht-pad{padding:8px 10px}
+    .nikas-shell[data-zont-header="wide"] .ht summary{min-height:44px;padding:7px 10px}
+    .nikas-shell[data-zont-header="wide"] .ht-line{min-height:30px;padding:4px 0}
+    .nikas-shell[data-zont-header="wide"] .ht-detail{padding:0 10px 8px}
+    .nikas-shell[data-zont-header="wide"] .ht-values{margin-top:6px;gap:8px}
+    .nikas-shell[data-zont-header="wide"] .ht-values strong{font-size:21px;margin-top:1px}
+    .nikas-shell[data-zont-header="wide"] .ht-foot{margin-top:6px;padding-top:5px}
+    .nikas-shell[data-zont-header="wide"] .ht-count{margin-bottom:6px}
+    .nikas-shell[data-zont-header="wide"] :is(.ht-zone-group,.ht-equipment-cards,.ht-history-body,.ht-filters){
+      display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:start;
+    }
+    .nikas-shell[data-zont-header="wide"] .ht-zone-group{grid-template-columns:repeat(3,minmax(0,1fr))}
+    .nikas-shell[data-zont-header="wide"] .ht-history-body{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
+    .nikas-shell[data-zont-header="wide"] .ht-history-activity{display:block}
+    .nikas-shell[data-zont-header="wide"] .ht-history-activity h3{margin-top:0}
+    .nikas-shell[data-zont-header="wide"] .ht-chart{max-block-size:220px}
+    .nikas-shell[data-zont-header="wide"] .ht-pills{margin:0 0 7px}
     @container nikas-panel (max-width:359px){.ht-pad{padding:12px}.ht-head{font-size:15px}.ht-values strong{font-size:24px}.ht-title{font-size:22px!important}}
   </style>`;
   const baseContent = p._content;
@@ -3071,15 +3117,16 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
     const rest=idle.filter(z=>!z.sourceWarning&&!z.uncertain);
     const windows=this._htZoneWindows();
     const card=zone=>this._htZoneCard(zone,windows.get(zone.id));
+    const group=list=>'<div class="ht-zone-group">'+list.map(card).join('')+'</div>';
     const zonesToCheck=zones.filter(z=>!z.missing&&(z.uncertain||z.sourceWarning)).length;
     const count=(total,label,tone)=>`<span${total ? ` class="${tone}"` : ''}>${total} ${label}</span>`;
     const summary=[count(active.length,'нагревает','ht-heating'),count(absent.length,'без связи','ht-offline'),
       count(zonesToCheck,zonesToCheck===1?'требует проверки':'требуют проверки','ht-heating')].join(' · ');
     return title('Зоны')+(zones.length?`<div class="ht-count">${summary}</div>`:'')+
-      (active.length?'<h3>Сейчас нагревается</h3>'+active.map(card).join(''):'')+
-      (check.length?'<h3>Требуют проверки</h3>'+check.map(card).join(''):'')+
+      (active.length?'<h3>Сейчас нагревается</h3>'+group(active):'')+
+      (check.length?'<h3>Требуют проверки</h3>'+group(check):'')+
       (absent.length?detail('absent',`Нет связи · ${absent.length} термостата`,absent.map(z=>line(this._htZoneName(z),z.current===null?'Нет данных':`${fmt(z.current)} °C · датчик комнаты`)+inlineDetail('zone-'+z.id,line('Статус термоголовки','Недоступна')+line('Сущность',esc(z.id)))).join('')):'')+
-      (rest.length?detail('rest',`Не нагреваются · ${rest.length}`,rest.map(card).join('')):'')+
+      (rest.length?detail('rest',`Не нагреваются · ${rest.length}`,group(rest)):'')+
       (!zones.length?warning('Термостаты не настроены'):'')+
       (zones.length?'<small>Отклонение от уставки не означает аварию. Режим auto не подтверждает нагрев.</small>':'');
   };
@@ -3144,7 +3191,7 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
       line('Циркуляция',signalValue(m.circulation))+(dhwStatus?line(this._dhwSignalV096(dhwStatus)==='readiness'?'Готовность':'Состояние ГВС',esc(this._dhwStatusV096(dhwStatus))):''),
       source('Источник температуры ГВС',m.dhw)+source('Источник циркуляции',m.circulation));
     const scheme=items.length?detail('scheme','Гидравлическая схема',this._systemOverviewV089(items)):'';
-    return (embedded?'<h3 class="bs-equipment-title">Оборудование</h3>':title('Оборудование'))+main+reserve+'<div class="ht-grid">'+circuits+'</div>'+water+scheme;
+    return (embedded?'<h3 class="bs-equipment-title">Оборудование</h3>':title('Оборудование'))+'<div class="ht-equipment-cards">'+main+reserve+'<div class="ht-grid">'+circuits+'</div>'+water+'</div>'+scheme;
   };
   p._htHistoryData=function(items){
     const days=this.__htPeriod===7?7:1, m=this._htEquipmentModel(items), {floors,metrics}=this._dailyOverviewModel(items);
@@ -3184,22 +3231,22 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
   p._htHistory=function(items){
     const selected=['floor1','floor2','dhw','outside'].includes(this.__htMetric)?this.__htMetric:'floor1',days=this.__htPeriod===7?7:1;
     const button=(key,name,attr,on)=>`<button type="button" ${attr}="${key}" aria-pressed="${on}">${name}</button>`;
-    const controls=`<div class="ht-pills">${[['floor1','1 этаж'],['floor2','2 этаж'],['outside','На улице'],['dhw','ГВС']].map(([key,name])=>button(key,name,'data-ht-metric',selected===key)).join('')}</div><div class="ht-pills">${button(1,'24 ч','data-ht-period',days===1)}${button(7,'7 дн','data-ht-period',days===7)}</div>`;
+    const controls=`<div class="ht-filters"><div class="ht-pills">${[['floor1','1 этаж'],['floor2','2 этаж'],['outside','На улице'],['dhw','ГВС']].map(([key,name])=>button(key,name,'data-ht-metric',selected===key)).join('')}</div><div class="ht-pills">${button(1,'24 ч','data-ht-period',days===1)}${button(7,'7 дн','data-ht-period',days===7)}</div></div>`;
     const history=this._htHistoryData(items),m=this._htEquipmentModel(items),{floors,metrics}=this._dailyOverviewModel(items);
     if(history.loading && !history.data.length)return title('История')+controls+warning('Загружаю историю…');
     if(history.error && !history.data.length)return title('История')+controls+warning('История недоступна: '+history.error);
     const item={floor1:floors[0].item,floor2:floors[1].item,outside:metrics[0].item,dhw:m.dhw}[selected];
     const series=id=>history.data.find(s=>s[0]?.entity_id===id)||[];
     const name={floor1:floors[0].note,floor2:floors[1].note,outside:'Уличный датчик',dhw:'Горячая вода'}[selected];
-    return title('История')+controls+`<div class="ht-card ht-pad"><div class="ht-head"><span>${name}</span><span>${value(item)}</span></div>${this._htChart(series(item?.entry.entity_id),history,item?.state?.attributes?.unit_of_measurement||'°C')}</div><h3>Активность контуров</h3><div class="ht-card ht-pad">`+
-      [['Радиаторы',m.radiators],['Тёплый пол',m.floor]].map(([name,item])=>`<small>${name}</small>${this._htActivity(series(item?.entry.entity_id),history)}`).join('')+'</div>'+'<small>Полосы означают включение контура. Пропуски не считаются нормальной работой.</small>'+
+    return title('История')+controls+`<div class="ht-history-body"><div class="ht-card ht-pad"><div class="ht-head"><span>${name}</span><span>${value(item)}</span></div>${this._htChart(series(item?.entry.entity_id),history,item?.state?.attributes?.unit_of_measurement||'°C')}</div><div class="ht-history-activity"><h3>Активность контуров</h3><div class="ht-card ht-pad">`+
+      [['Радиаторы',m.radiators],['Тёплый пол',m.floor]].map(([name,item])=>`<small>${name}</small>${this._htActivity(series(item?.entry.entity_id),history)}`).join('')+'</div>'+'<small>Полосы означают включение контура. Пропуски не считаются нормальной работой.</small></div></div>'+
       (history.error ? warning('Не удалось обновить историю. Показаны последние данные.') : '');
   };
   p._content=function(active,items){
     if(active.id==='overview')return baseContent.call(this,active,items);
     const zones=this._dailyZones();
     const html=active.id==='zones'?this._htZones(zones):active.id==='statistics'?this._htStatistics(items):active.id==='history'?this._htHistory(items):this._htClimate();
-    return `${styles}<div class="ht" style="padding:14px">${html}</div>`;
+    return `${styles}<div class="ht">${html}</div>`;
   };
 })();
 // END custom_components/zont_local/frontend/heating-detail-tabs.js
@@ -3238,6 +3285,16 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
     .bs-equipment{border-top:1px solid var(--divider-color);margin-top:22px;padding-top:1px}
     .bs-source{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:10px;padding:9px 0;font-size:12px;border-bottom:1px solid var(--divider-color)}
     .bs-source:last-child{border:0}.bs-source span{color:var(--secondary-text-color)}.bs-source strong{font-weight:500;overflow-wrap:anywhere;text-align:right}
+    .nikas-shell[data-zont-header="wide"] .bs-metrics{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:7px 0}
+    .nikas-shell[data-zont-header="wide"] .bs-metric{padding:7px 9px;border-radius:10px}
+    .nikas-shell[data-zont-header="wide"] .bs-metric>span{min-height:0}
+    .nikas-shell[data-zont-header="wide"] .bs-metric>strong{margin:3px 0;font-size:21px}
+    .nikas-shell[data-zont-header="wide"] .bs-head{margin:6px 0}
+    .nikas-shell[data-zont-header="wide"] .bs-note{padding:6px 9px;margin:6px 0}
+    .nikas-shell[data-zont-header="wide"] .bs-coverage{margin-bottom:5px}
+    .nikas-shell[data-zont-header="wide"] .bs-chart{max-block-size:190px}
+    .nikas-shell[data-zont-header="wide"] .bs-equipment{margin-top:9px}
+    .nikas-shell[data-zont-header="wide"] .bs-equipment-title{margin:8px 0 6px!important}
     @container nikas-panel (max-width:359px){.bs-metrics{gap:8px}.bs-metric{padding:10px}.bs-metric>strong{font-size:20px}}
   </style>`;
 
@@ -3345,10 +3402,10 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
     const days = daysOf(this), selected = this.__bsBoiler === 'reserve' ? 'reserve' : 'main';
     const state = this._boilerStatisticsData(), data = state.data || state.contextData;
     const button = (attribute, key, label, active) => `<button type="button" ${attribute}="${key}" aria-pressed="${active}">${label}</button>`;
-    const controls = '<div class="ht-pills bs-controls" aria-label="Котёл">' +
+    const controls = '<div class="ht-filters"><div class="ht-pills bs-controls" aria-label="Котёл">' +
       button('data-bs-boiler','main','Основной',selected==='main') + button('data-bs-boiler','reserve','Резервный',selected==='reserve') + '</div>' +
       '<div class="ht-pills bs-controls" aria-label="Период">' + [[1,'24 часа'],[7,'7 дней'],[30,'30 дней']].map(([key,label]) =>
-        button('data-bs-days',key,label,days===key)).join('') + '</div>';
+        button('data-bs-days',key,label,days===key)).join('') + '</div></div>';
     const boiler = data?.boilers?.find(b => b.id === selected);
     const statisticsSources = [];
     if (state.data && !state.error && boiler) {

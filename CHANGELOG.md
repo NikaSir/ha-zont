@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.0-beta006
+
+- Use denser spacing and multi-column layouts across the five wide desktop views.
+- Replace the view dropdown with phone and desktop toggles. Both unselected follows the panel width.
+- Fit four additional readings in one desktop row and shorten the overview chart.
+- Frontend cache build b048.
+
 ## 0.12.0-beta005
 
 - Put the Home Assistant NikaS return button and ZONT tabs in a single header on wide desktop panels.

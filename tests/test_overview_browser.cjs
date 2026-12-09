@@ -264,9 +264,19 @@ async function mountOverviewFixture(page,width,light) {
   }
   const panel=page.locator('zont-local-panel');
   const overview=panel.locator('.overview');
-  const viewMode=panel.getByRole('combobox',{name:'Вид',exact:true});
-  assert.equal(await viewMode.inputValue(),'auto','a new browser context defaults to Auto');
-  assert.deepEqual(await viewMode.locator('option').allTextContents(),['Авто','Телефон','ПК']);
+  const viewMode=panel.getByRole('group',{name:'Вид',exact:true});
+  const modeButton=mode=>viewMode.getByRole('button',{name:mode==='phone'?'Телефон':'ПК',exact:true});
+  const assertViewMode=async mode=>{
+   for(const choice of ['phone','desktop']){
+    await modeButton(choice).and(viewMode.locator(`[aria-pressed="${choice===mode}"]`)).waitFor();
+   }
+  };
+  await assertViewMode('auto');
+  assert.ok(await overview.evaluate(el=>{
+   const title=[...el.querySelectorAll('h1 span')].find(node=>node.getClientRects().length).getBoundingClientRect();
+   const actions=el.querySelector('.overview-actions').getBoundingClientRect();
+   return title.right<=actions.left+1 || title.bottom<=actions.top+1;
+  }),'heading and view toggles do not overlap');
   await assertNavigationPlacement(panel,'auto',width>=900?'desktop':'phone');
   const journalLabel=width>=900?'Открыть журнал':'Журнал';
   assert.ok(await overview.getByRole('button',{name:journalLabel,exact:true}).isVisible());
@@ -308,6 +318,11 @@ async function mountOverviewFixture(page,width,light) {
    await panel.evaluate(el=>{el.style.width='calc(100% - 256px)';el.style.marginLeft='256px';});
    await assertNavigationPlacement(panel,'auto','desktop');
    await assertOverviewLayout(overview,1024,false);
+   const equipment=await overview.locator('.overview-equipment-summary').boundingBox();
+   const workBounds=await panel.locator('#zont-work').boundingBox();
+   assert.ok(equipment.y+equipment.height<=workBounds.y+workBounds.height,'equipment fits on the first laptop screen');
+   assert.ok((await overview.locator('.overview-temperature-chart').boundingBox()).height<=181);
+
    const tabs=panel.locator('#zont-tabs');
    const work=panel.locator('#zont-work');
    const before=await tabs.boundingBox();
@@ -427,7 +442,14 @@ async function mountOverviewFixture(page,width,light) {
   const floorBoxes=await Promise.all(floors.map(c=>c.boundingBox()));
   const boxes=await Promise.all(cards.map(c=>c.boundingBox()));
   assert.ok(Math.abs(floorBoxes[0].y-floorBoxes[1].y)<2,'floor pair shares a row');
-  assert.ok(boxes[0].y>floorBoxes[0].y && boxes.every(box=>Math.abs(box.y-boxes[0].y)<2),'DHW and pressure measurements share a row below both floors');
+  if(width>=900){
+   const all=[...floorBoxes,...boxes];
+   assert.ok(all.every((box,index)=>Math.abs(box.y-all[0].y)<2 && (index===0 || box.x>all[index-1].x)),
+    'desktop secondary readings share one row in order');
+  }else{
+   assert.ok(boxes[0].y>floorBoxes[0].y && boxes.every(box=>Math.abs(box.y-boxes[0].y)<2),
+    'compact layout keeps both pairs in separate rows');
+  }
   const overviewDiagnostics=page.locator('zont-local-panel details[data-detail="zont-diagnostics"] > summary');
   const collapsedLayout=await overviewDiagnostics.evaluate(summary=>{
    const bounds=summary.getBoundingClientRect();
@@ -515,6 +537,15 @@ async function mountOverviewFixture(page,width,light) {
    const view=page.locator(`zont-local-panel .zont-work-view[data-view="${tab}"]:not([hidden])`);
    await view.locator('.ht-title').waitFor();
    await assertFits(view,tab);
+   if(width>=900){
+    const columns=selector=>view.locator(selector).evaluate(node=>getComputedStyle(node).gridTemplateColumns.split(' ').length);
+    if(tab==='climate') assert.ok((await view.locator('.ht-climate-row').first().boundingBox()).height<=45);
+    if(tab==='zones') assert.equal(await columns('.ht-zone-group'),3);
+    if(tab==='history') {
+     await view.locator('.ht-history-body').waitFor();
+     assert.equal(await columns('.ht-history-body'),2);
+    }
+   }
    if(tab==='zones'){
     await page.evaluate(()=>{
      window.zoneTargets=[];
@@ -583,6 +614,9 @@ async function mountOverviewFixture(page,width,light) {
    }
    if(tab==='statistics'){
     await view.locator('[data-boiler-metrics]').waitFor();
+    const metrics=view.locator('[data-boiler-metrics]');
+    assert.equal(await metrics.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),width>=900?3:2);
+
     assert.equal(await page.locator('zont-local-panel #zont-tabs button').count(),5);
     assert.equal(await view.locator('[data-equipment-section]').count(),1);
     assert.equal(await view.getByText('Оборудование',{exact:true}).count(),1);
@@ -642,7 +676,8 @@ async function mountOverviewFixture(page,width,light) {
    const tabs=panel.locator('#zont-tabs');
    const originalTabs=await tabs.elementHandle();
    const forcedMode=width===430?'desktop':'phone';
-   await viewMode.selectOption(forcedMode);
+   await modeButton(forcedMode).click();
+   await assertViewMode(forcedMode);
    await assertNavigationPlacement(panel,forcedMode,forcedMode);
    assert.ok(await tabs.evaluate((node,original)=>node===original,originalTabs),'changing mode preserves the tab bar element');
    await originalTabs.dispose();
@@ -662,14 +697,19 @@ async function mountOverviewFixture(page,width,light) {
    await page.reload();
    await mountOverviewFixture(page,width,light);
    await assertNavigationPlacement(panel,forcedMode,forcedMode);
-   assert.equal(await viewMode.inputValue(),forcedMode,'chosen view survives a full reload');
+   await assertViewMode(forcedMode);
    if(forcedMode==='desktop'){
     await page.setViewportSize({width:932,height:430});
     await assertNavigationPlacement(panel,'desktop','desktop');
     await assertOverviewLayout(overview,932,false);
     // The following iteration opens this origin in a separate context and must use Auto.
    }else{
-    await viewMode.selectOption('auto');
+    await modeButton('desktop').click();
+    await assertViewMode('desktop');
+    await assertNavigationPlacement(panel,'desktop','desktop');
+    await modeButton('desktop').click();
+    await assertViewMode('auto');
+    assert.equal(await page.evaluate(()=>localStorage.getItem('nikas:zont:view-mode')),'auto');
     await assertNavigationPlacement(panel,'auto','desktop');
     await assertOverviewLayout(overview,width,false);
     await panel.locator('#zont-title').click();
