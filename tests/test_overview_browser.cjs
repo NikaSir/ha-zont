@@ -19,6 +19,38 @@ async function assertFits(locator,label) {
  });
  assert.ok(layout.scroll<=layout.width+1,label+': '+JSON.stringify(layout));
 }
+async function assertOverviewLayout(overview, hostWidth, expectStacked) {
+ const metrics=overview.locator('.overview-kpi');
+ assert.equal(await metrics.count(),3);
+ const [indoor,outdoor,supply]=await Promise.all((await metrics.all()).map(card=>card.boundingBox()));
+ assert.ok(indoor.x<outdoor.x && outdoor.x<supply.x &&
+  [outdoor,supply].every(card=>Math.abs(card.y-indoor.y)<2),
+  `three primary measurements share a row at ${hostWidth}px`);
+ const middle=overview.locator('.overview-middle');
+ const chartPanel=middle.locator('.overview-chart-panel');
+ const contoursPanel=middle.locator('.overview-contours-panel');
+ const equipmentPanel=overview.locator('.overview-equipment-summary');
+ const [chart,contours,equipment]=await Promise.all(
+  [chartPanel,contoursPanel,equipmentPanel].map(panel=>panel.boundingBox()));
+ assert.ok(chart && contours && equipment,`overview sections are rendered at ${hostWidth}px`);
+ assert.ok(chart.y>=indoor.y+indoor.height-1,`chart follows the KPI row at ${hostWidth}px`);
+ assert.ok(equipment.y>=Math.max(chart.y+chart.height,contours.y+contours.height)-1,
+  `equipment follows chart and contours at ${hostWidth}px`);
+ const [main,reserve,dhw]=await Promise.all(
+  (await equipmentPanel.locator('.overview-equipment-item').all()).map(item=>item.boundingBox()));
+ assert.ok(main && reserve && dhw && main.x<reserve.x && reserve.x<dhw.x &&
+  [reserve,dhw].every(item=>Math.abs(item.y-main.y)<2),
+  `all three equipment cards stay in a row at ${hostWidth}px`);
+ if(expectStacked===true) {
+  assert.ok(Math.abs(chart.x-contours.x)<2 && Math.abs(chart.width-contours.width)<2 &&
+   contours.y>=chart.y+chart.height-1,`overview sections stack at ${hostWidth}px`);
+ }
+ if(expectStacked===false) {
+  assert.ok(Math.abs(chart.y-contours.y)<2 && contours.x>=chart.x+chart.width-1,
+   `overview chart and contours share a row at ${hostWidth}px`);
+ }
+ await assertFits(overview,`overview at ${hostWidth}px`);
+}
 (async()=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.ZONT_CHROMIUM_EXECUTABLE});
  try {
@@ -31,7 +63,7 @@ async function assertFits(locator,label) {
   const light=width===320 || width===430;
   await page.setContent(`<style>html,body{margin:0;width:100%;height:100%;--primary-text-color:${light?'#141414':'#eee'};--secondary-text-color:${light?'#5f5f5f':'#aaa'};--card-background-color:${light?'#fdfdfd':'#202020'};--primary-background-color:${light?'#f7f7f7':'#111'};--secondary-background-color:${light?'#efefef':'#282828'};--divider-color:${light?'#ddd':'#444'};--primary-color:#03a9cf}zont-local-panel{display:block;width:100%;height:100%}</style>`);
   await page.addScriptTag({path:'custom_components/zont_local/frontend/zont-ui.js'});
-  await page.evaluate(()=>{
+  await page.evaluate(emptyOverviewHistory=>{
    // Home Assistant supplies this element in production. Give the fixture
    // the same icon footprint so visibility and layout assertions are meaningful.
    customElements.define('ha-icon',class extends HTMLElement {
@@ -44,7 +76,9 @@ async function assertFits(locator,label) {
     }
    });
    const panel=document.createElement('zont-local-panel');
-   const data=[['sensor.room','Гостиная (t°)','23.2','°C'],['sensor.child','Детская 2 (t°)','22.6','°C'],['sensor.out','Уличный датчик','4.5','°C'],['sensor.kontroller_otopleniia_sample_h2000_pro_ebus_osnovnoi_no2_tdeg_gvs','t° ГВС','45','°C'],['sensor.p','Теплоноситель','1.9','bar'],['binary_sensor.floor','Тёплый пол','on',''],
+   const data=[['sensor.room','Гостиная (t°)','23.2','°C'],['sensor.child','Детская 2 (t°)','22.6','°C'],['sensor.out','Уличный датчик','4.5','°C'],
+    ['sensor.main_supply','eBUS Основной котёл · Подача','46.3','°C'],
+    ['sensor.kontroller_otopleniia_sample_h2000_pro_ebus_osnovnoi_no2_tdeg_gvs','t° ГВС','45','°C'],['sensor.p','Теплоноситель','1.9','bar'],['binary_sensor.floor','Тёплый пол','on',''],
     ['binary_sensor.radiators','Радиаторы','off',''],['binary_sensor.circulation','Циркуляция','unavailable',''],
     ['binary_sensor.online','Controller online','on','']];
    panel._registry=data.map(([entity_id,name])=>({entity_id,original_name:name,platform:'zont'}));
@@ -67,11 +101,25 @@ async function assertFits(locator,label) {
     panel._registry.push({entity_id:`switch.socket_${socket}`,device_id:socket},{entity_id:sensor,device_id:socket});
     panel._hass.states[sensor]={state,attributes:{device_class:'power',unit_of_measurement:'W'}};
    }
+   window.testHistoryRequests=[];
    panel._hass.callApi=async(method,path)=>{
     if(method==='GET' && path.startsWith('states/')){
      return {last_reported:new Date().toISOString()};
     }
-    return [[{entity_id:'sensor.room',state:'22',last_changed:new Date(Date.now()-3600000).toISOString()},{entity_id:'sensor.room',state:'23',last_changed:new Date().toISOString()}]];
+    if(method==='GET' && path.startsWith('history/period/')){
+     const request=new URL(path,location.origin).searchParams;
+     const end=Date.parse(request.get('end_time'));
+     window.testHistoryRequests.push({path,ids:request.get('filter_entity_id')});
+     if(emptyOverviewHistory && request.get('filter_entity_id')==='sensor.room') return [];
+     return [[
+      {entity_id:'sensor.room',state:'22.1',last_changed:new Date(end-24*3600000).toISOString()},
+      {entity_id:'sensor.room',state:'22.4',last_changed:new Date(end-19*3600000).toISOString()},
+      {entity_id:'sensor.room',state:'unavailable',last_changed:new Date(end-15*3600000).toISOString()},
+      {entity_id:'sensor.room',state:'23.1',last_changed:new Date(end-14*3600000).toISOString()},
+      {entity_id:'sensor.room',state:'23.2',last_changed:new Date(end-2*3600000).toISOString()},
+     ]];
+    }
+    throw new Error('Unexpected request '+method+' '+path);
    };
    panel._hass.callWS=async request=>{
     if(request.type==='config/entity_registry/list')return panel._registry;
@@ -95,7 +143,7 @@ async function assertFits(locator,label) {
    panel._panel={config:{source:{platforms:['zont']},zone_entities:['climate.a','climate.b'],zone_sensors:[{entity_id:'sensor.hall_temperature',label:'Тамбур'}],heating_outlets:[{entity_id:'switch.socket_wf4',label:'Тамбур · WF4',on_below:8,off_above:10},{entity_id:'switch.socket_wf2',label:'Веранда · WF2',on_below:8,off_above:10},{entity_id:'switch.socket_wf3',label:'Веранда · WF3',on_below:8,off_above:10}]}};
    document.body.append(panel);
    window.testPanel=panel;
-  });
+  },width===320);
   await page.locator('zont-local-panel .overview-metric').first().waitFor();
   await page.locator('zont-local-panel .overview-lamps .current').waitFor();
   const title=page.locator('zont-local-panel #zont-title');
@@ -142,6 +190,42 @@ async function assertFits(locator,label) {
    await before.dispose();
   }
   const overview=page.locator('zont-local-panel .overview');
+  const primaryCards=overview.locator('.overview-kpi');
+  for(const [label,reading] of [['В доме','23,2'],['На улице','4,5'],['Подача','46,3']]){
+   const card=primaryCards.filter({has:page.getByText(label,{exact:true})});
+   assert.match(await card.innerText(),new RegExp(reading+'\\s*°C'),label+' uses the live fixture sensor');
+  }
+  const overviewChart=overview.locator('.overview-chart-panel');
+  const temperatureChart=overviewChart.locator('.overview-temperature-chart');
+  if(width===320) {
+   const emptyHistory=overviewChart.getByText('Нет записей о температуре за 24 часа',{exact:true});
+   await emptyHistory.waitFor();
+   assert.equal(await emptyHistory.getAttribute('role'),'status');
+   assert.equal(await temperatureChart.count(),0,'empty Recorder history does not draw a chart');
+  } else {
+   await temperatureChart.waitFor();
+   const temperatureLine=await temperatureChart.locator('.overview-temperature-line').getAttribute('d');
+   assert.equal((temperatureLine.match(/M/g)||[]).length,2,'Recorder line stops across the unavailable interval');
+  }
+  const requests=await page.evaluate(()=>window.testHistoryRequests);
+  const previewRequest=requests.find(request=>request.ids==='sensor.room');
+  assert.ok(previewRequest,'overview queries Recorder only for its displayed room sensor');
+  const previewURL=new URL(previewRequest.path,'http://zont.test/');
+  const start=Date.parse(decodeURIComponent(previewURL.pathname.split('/').at(-1)));
+  assert.equal(Date.parse(previewURL.searchParams.get('end_time'))-start,24*3600000);
+  for(const equipment of ['Котёл 1','Котёл 2','Бойлер ГВС']){
+   assert.ok(await overview.locator('.overview-equipment-summary').getByText(equipment,{exact:true}).isVisible());
+  }
+  await assertOverviewLayout(overview,width,width<900);
+  if(width===932) {
+   const panel=page.locator('zont-local-panel');
+   await panel.evaluate(el=>{el.style.width='calc(100% - 256px)';el.style.marginLeft='256px';});
+   await assertOverviewLayout(overview,676,true);
+   await panel.evaluate(el=>{el.style.width='100%';el.style.marginLeft='0';});
+  }
+  if(process.env.ZONT_SCREENSHOT_DIR && [430,1440].includes(width)) {
+   await page.screenshot({path:`${process.env.ZONT_SCREENSHOT_DIR}/overview-${width}.png`});
+  }
   const indicatorColor=el=>el.evaluate(node=>getComputedStyle(node).color);
   for(const [equipment, equipmentStatus, outlet, outletStatus, expectedTone, watts] of [
    ['Тёплый пол','Включено','Тамбур · WF4','Включена','orange',/^1\s?187,5\sВт$/],
@@ -177,7 +261,7 @@ async function assertFits(locator,label) {
      .map(value=>value<=0.04045?value/12.92:((value+0.055)/1.055)**2.4)
      .reduce((sum,value,index)=>sum+value*[0.2126,0.7152,0.0722][index],0);
     const foreground=rgb(getComputedStyle(node).color);
-    const background=rgb(getComputedStyle(node.closest('.overview-nodes')).backgroundColor);
+    const background=rgb(getComputedStyle(node).backgroundColor);
     const [r,g,b]=foreground;
     const tone=r>g&&g>b?'orange':b>g&&g>r?'blue':r===g&&g===b?'gray':'other';
     const levels=[luminance(foreground),luminance(background)];
@@ -203,6 +287,7 @@ async function assertFits(locator,label) {
     panel.hass={...panel.hass,states:{...states,
      'sensor.room':{...states['sensor.room'],last_reported:new Date(Date.now()-16*60000).toISOString()},
      'sensor.wf4_power':{...states['sensor.wf4_power'],state:'924'},
+     'sensor.main_supply':{...states['sensor.main_supply'],state:'47.1'},
     }};
    });
    await lamps.getByRole('img',{name:'Свежесть · Данные в HA устарели'}).waitFor();
@@ -211,6 +296,8 @@ async function assertFits(locator,label) {
    assert.equal(await freshness.locator('ha-icon').getAttribute('icon'),'mdi:clock-alert-outline');
    assert.ok(await rotor.evaluate((el,previous)=>el===previous,rotorBefore),'a new reading keeps the running rotor mounted');
    await overview.getByText('924 Вт',{exact:true}).waitFor();
+   const supply=primaryCards.filter({has:page.getByText('Подача',{exact:true})});
+   assert.match(await supply.innerText(),/47,1\s*°C/,'the supply card reflects later telemetry');
    await page.evaluate(()=>{
     const panel=window.testPanel, states=panel.hass.states;
     panel.hass={...panel.hass,states:{...states,
@@ -224,6 +311,8 @@ async function assertFits(locator,label) {
    assert.equal(await freshness.locator('ha-icon').getAttribute('icon'),'mdi:clock-outline');
    assert.equal(await freshness.locator('.overview-lamp-question').textContent(),'?');
    assert.equal(await rotor.evaluate(el=>getComputedStyle(el).animationName),'none');
+   const indoor=primaryCards.filter({has:page.getByText('В доме',{exact:true})});
+   assert.doesNotMatch(await indoor.innerText(),/23,2/,'an unavailable room sensor replaces its previous value');
    await rotorBefore.dispose();
    await page.evaluate(()=>{
     const panel=window.testPanel, states=panel.hass.states;
@@ -236,18 +325,21 @@ async function assertFits(locator,label) {
   const floors=await page.locator('zont-local-panel .overview-floor').all();
   const cards=await page.locator('zont-local-panel .overview-metric').all();
   assert.equal(floors.length,2);
-  assert.equal(cards.length,3);
+  assert.equal(cards.length,2);
   const floorBoxes=await Promise.all(floors.map(c=>c.boundingBox()));
   const boxes=await Promise.all(cards.map(c=>c.boundingBox()));
   assert.ok(Math.abs(floorBoxes[0].y-floorBoxes[1].y)<2,'floor pair shares a row');
-  assert.ok(boxes[0].y>floorBoxes[0].y && boxes.every(box=>Math.abs(box.y-boxes[0].y)<2),'three secondary measurements share a row');
+  assert.ok(boxes[0].y>floorBoxes[0].y && boxes.every(box=>Math.abs(box.y-boxes[0].y)<2),'DHW and pressure measurements share a row below both floors');
   const overviewDiagnostics=page.locator('zont-local-panel details[data-detail="zont-diagnostics"] > summary');
   const collapsedLayout=await overviewDiagnostics.evaluate(summary=>{
    const bounds=summary.getBoundingClientRect();
-   return {height:bounds.height,bottomGap:summary.closest('.overview-hero').getBoundingClientRect().bottom-bounds.bottom};
+   const card=summary.closest('.overview-panel');
+   const style=getComputedStyle(card);
+   const padding=parseFloat(style.paddingBottom)+parseFloat(style.borderBottomWidth);
+   return {height:bounds.height,bottomGap:card.getBoundingClientRect().bottom-padding-bounds.bottom};
   });
   assert.ok(collapsedLayout.height>=44,'collapsed diagnostics keeps its touch target');
-  assert.ok(collapsedLayout.bottomGap<=5,'collapsed diagnostics leaves no extra bottom space: '+JSON.stringify(collapsedLayout));
+  assert.ok(collapsedLayout.bottomGap<=1,'collapsed diagnostics leaves no extra bottom space: '+JSON.stringify(collapsedLayout));
   await overviewDiagnostics.click();
   await page.evaluate(()=>window.testPanel._render());
   assert.ok(await page.locator('zont-local-panel details[data-detail="zont-diagnostics"]').evaluate(el=>el.open));
@@ -316,6 +408,10 @@ async function assertFits(locator,label) {
   await page.evaluate(()=>{window.shellBefore=window.testPanel.shadowRoot.querySelector('.nikas-shell');window.testPanel._render();});
   assert.ok(await page.evaluate(()=>window.shellBefore===window.testPanel.shadowRoot.querySelector('.nikas-shell')),'telemetry retains shell');
   await assertFits(page.locator('zont-local-panel .overview'),'overview');
+  await overview.locator('button[data-overview-history]').click();
+  await page.locator('zont-local-panel .zont-work-view[data-view="history"]:not([hidden]) .ht-title').waitFor();
+  assert.equal(new URL(page.url()).hash,'#history','Журнал uses the existing history route');
+  await page.locator('zont-local-panel #zont-tabs button[data-tab="overview"]').click();
   for(const tab of ['climate','zones','statistics','history']) {
    await page.locator(`zont-local-panel #zont-tabs button[data-tab="${tab}"]`).click();
    const view=page.locator(`zont-local-panel .zont-work-view[data-view="${tab}"]:not([hidden])`);
@@ -445,6 +541,6 @@ async function assertFits(locator,label) {
   assert.deepEqual(errors,[]);
   await page.close();
  }
- console.log('Browser: 7 phone/tablet/desktop viewports, sidebar host, all 5 tabs, statistics periods/devices, expanded equipment, no overflow and stable shell passed');
+ console.log('Browser: 7 phone/tablet/desktop viewports, live overview, Recorder chart, journal navigation, sidebar host, all 5 tabs, no overflow and stable shell passed');
  } finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

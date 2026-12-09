@@ -75,7 +75,8 @@ fixture.push(
 );
 const overview=p._dailyOverview([...fixture,signal],[]);
 assert.match(p._dailyOverview([...fixture,signal],[{missing:false,uncertain:false,sourceWarning:true}]), /Есть замечания · Зон для проверки: 1/);
-assert.match(overview,/<h2>Отопление и циркуляция<\/h2><small>3 узл\.<\/small>/);
+assert.match(overview,/<h2>Контуры<\/h2>/);
+assert.match(overview,/Нет сигнала нагрева/);
 const nodeRow = (html, name) => html.split('<div class="overview-node ').find(row => row.includes(`<strong>${name}</strong>`)) || '';
 for(const [name,tone,status,pump] of [
  ['Тёплый пол','is-on','Включено','Насос · Включён по данным ZONT'],
@@ -92,7 +93,8 @@ const radiatorFault=measured('binary_sensor.radiator_pump_fault','Ошибка �
 radiatorFault.state.attributes.device_class='problem';
 assert.equal(p._dailyOverviewModel([radiatorFault]).nodes.length,0,'a pump fault does not indicate operation');
 assert.ok(nodeRow(p._dailyOverview([...fixture,signal,radiatorFault],[]),'Радиаторы').startsWith('is-off'),'a fault does not obscure the circuit signal');
-assert.equal((overview.match(/class="overview-metric"/g)||[]).length,3);
+assert.equal((overview.match(/class="overview-kpi"/g)||[]).length,3);
+assert.equal((overview.match(/class="overview-metric"/g)||[]).length,2);
 assert.equal((overview.match(/data-climate-room=/g)||[]).length,2);
 assert.match(overview,/overview-lamp online[^>]*aria-label="Связь · ZONT на связи"[^]*?<ha-icon icon="mdi:cloud"/);
 assert.match(overview,/overview-lamp current[^>]*aria-label="Свежесть · Данные в HA актуальны"[^]*?<ha-icon icon="mdi:check-circle-outline"/);

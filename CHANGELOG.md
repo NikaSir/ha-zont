@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.0-beta003
+
+- Adapt the ZONT Overview to desktop and phone layouts with live temperature cards, circuit states and an equipment summary.
+- Plot 24 hours of living-room temperature from Recorder and preserve gaps where the source was unavailable.
+- Open the existing History tab from the Журнал button. Keep connection diagnostics, floor readings and electric heating in the Overview.
+- Frontend cache build b045.
+
 ## 0.12.0-beta002
 
 - Fix boiler statistics collection when optional modulation or connectivity entities are missing.
