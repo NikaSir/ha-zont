@@ -2446,7 +2446,7 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
       .overview-kpi .overview-label ha-icon{--mdc-icon-size:16px}
       .overview-panel{padding:11px}
     }
-    @container zont-overview (max-width:360px){
+    @container zont-overview (max-width:400px){
       .overview-hero{flex-direction:column;align-items:stretch;gap:8px}
       .overview-actions{justify-content:space-between}
     }

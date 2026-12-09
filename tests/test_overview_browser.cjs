@@ -272,6 +272,11 @@ async function mountOverviewFixture(page,width,light) {
    }
   };
   await assertViewMode('auto');
+  assert.ok(await overview.evaluate(el=>{
+   const title=[...el.querySelectorAll('h1 span')].find(node=>node.getClientRects().length).getBoundingClientRect();
+   const actions=el.querySelector('.overview-actions').getBoundingClientRect();
+   return title.right<=actions.left+1 || title.bottom<=actions.top+1;
+  }),'heading and view toggles do not overlap');
   await assertNavigationPlacement(panel,'auto',width>=900?'desktop':'phone');
   const journalLabel=width>=900?'Открыть журнал':'Журнал';
   assert.ok(await overview.getByRole('button',{name:journalLabel,exact:true}).isVisible());
