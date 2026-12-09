@@ -20,7 +20,7 @@
     "custom_components/zont_local/frontend/heating-detail-tabs.js",
     "custom_components/zont_local/frontend/boiler-statistics.js"
   ],
-  "ui_version": "0.12.0-beta004",
+  "ui_version": "0.12.0-beta005",
   "web_component": "zont-local-panel",
   "panel": {
     "id": "zont",
@@ -159,7 +159,8 @@
       "desktop_min_panel_width_px": 900,
       "phone_navigation": "bottom",
       "desktop_navigation": "top",
-      "navigation_placement_exception": ["1.2", "6"]
+      "desktop_header": "brand_and_navigation_one_row",
+      "navigation_placement_exception": ["1.2", "2", "6"]
     },
     "overview_equipment_row": {
       "required": true,
