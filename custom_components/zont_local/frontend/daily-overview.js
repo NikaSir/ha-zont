@@ -73,7 +73,7 @@
     .daily-row strong{font-size:15px;font-weight:500;overflow-wrap:anywhere}.daily-row div{text-align:right;font-size:16px;font-variant-numeric:tabular-nums}
     .daily small{display:block;font-size:12px;color:var(--secondary-text-color);margin-top:4px}.daily details{margin:12px 0}.daily summary{padding:14px;min-height:44px}.daily-note{padding:14px;background:var(--secondary-background-color);margin-bottom:14px;border-radius:12px}
     .daily button{min-height:44px;padding:8px 16px;color:var(--primary-color);background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:10px}
-    .zont-work-view[data-view="overview"]{inline-size:100%}
+    .zont-work-view[data-view="overview"]{inline-size:100%;container:zont-overview / inline-size}
     .daily.daily-overview{max-width:none;padding:0}
     .overview{
       --overview-card:var(--card-background-color,#fff);
@@ -86,16 +86,25 @@
     }
     .overview > *, .overview-middle > *{min-width:0}
     .overview-hero{display:flex;align-items:start;justify-content:space-between;gap:12px}
-    .overview-hero > div{flex:1;min-width:0}
+    .overview-hero > div:first-child{flex:1;min-width:0}
     .overview-hero h1{font-size:clamp(23px,3.8cqi,34px);margin:0;line-height:1.2;font-weight:700}
     .overview-hero small{font-size:13px;line-height:1.4}
+    .overview-actions{display:flex;align-items:center;gap:8px}
+    .overview-view-choice{display:flex;align-items:center;gap:6px;color:var(--overview-muted);font-size:13px}
+    .overview-view-choice select{
+      min-block-size:44px;padding-inline:8px;
+      border:1px solid var(--overview-edge);border-radius:10px;
+      background:var(--overview-card);color:var(--primary-text-color,#20262e);font:inherit;cursor:pointer;
+    }
     .overview .overview-journal{
       display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;
       padding:8px 14px;background:#ffca28;border:1px solid #ffca28;border-radius:10px;
       color:#231802;font:inherit;font-weight:700;white-space:nowrap;cursor:pointer;
     }
     .overview-journal ha-icon{--mdc-icon-size:19px}
-    .overview button:focus-visible,.overview summary:focus-visible{outline:2px solid var(--primary-color,#3278bf);outline-offset:2px}
+    .overview-journal-wide,.zont-wide[data-zont-layout="desktop"] .overview-journal-narrow{display:none}
+    .zont-wide[data-zont-layout="desktop"] .overview-journal-wide{display:inline}
+    .overview :is(button,summary,select):focus-visible{outline:2px solid var(--primary-color,#3278bf);outline-offset:2px}
     .overview-kpis,.overview-equipment-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
     .overview-kpi,.overview-panel{min-width:0;background:var(--overview-card);border:1px solid var(--overview-edge);border-radius:12px}
     .overview-kpi{padding:13px 15px}
@@ -125,8 +134,9 @@
       background:color-mix(in srgb,#329b50 12%,var(--overview-card));
     }
     .overview-equipment-grid + small{margin-top:8px}
-    @container nikas-panel (min-width:900px){.overview-middle{grid-template-columns:minmax(0,1.75fr) minmax(0,1fr)}}
-    @container nikas-panel (max-width:520px){
+    .zont-wide[data-zont-layout="desktop"] .overview-middle{grid-template-columns:minmax(0,1.75fr) minmax(0,1fr)}
+    .zont-wide[data-zont-layout="desktop"] .overview-temperature-chart{max-block-size:240px}
+    @container zont-overview (max-width:520px){
       .overview{padding:10px;gap:10px}
       .overview-middle{gap:10px}
       .overview-kpis,.overview-equipment-grid{gap:6px}
@@ -134,6 +144,10 @@
       .overview-kpi .overview-label{gap:3px;font-size:12px}
       .overview-kpi .overview-label ha-icon{--mdc-icon-size:16px}
       .overview-panel{padding:11px}
+    }
+    @container zont-overview (max-width:360px){
+      .overview-hero{flex-direction:column;align-items:stretch;gap:8px}
+      .overview-actions{justify-content:space-between}
     }
     .overview-heading,.overview-lamps,.overview-status{display:flex;align-items:center;gap:7px}
     .overview-heading{flex-wrap:wrap}.overview-lamp{position:relative;display:inline-flex;color:var(--secondary-text-color)}
@@ -361,13 +375,20 @@
     }).join("");
     const heating = outlets ? `<div class="overview-section-title"><h2>Электрообогрев</h2></div><div class="overview-nodes">${outlets}</div>` : "";
     const kpis = [indoor,outdoor,supply].map(m => '<div class="overview-kpi">'+metricBody(m)+'</div>').join("");
+    const viewOptions = [["auto","Авто"],["phone","Телефон"],["desktop","ПК"]].map(([value,label]) =>
+      `<option value="${value}"${value === (this._zontViewMode || "auto") ? " selected" : ""}>${label}</option>`).join("");
     return `<div class="overview">
       <div class="overview-hero">
         <div><div class="overview-heading"><h1>Котельная</h1><div class="overview-lamps">${status.lamps}</div></div>
           <small>${escape(hasIssue ? title+" · "+notes.join(" · ") : "ZONT")}</small></div>
-        <button type="button" class="overview-journal" data-overview-history>
-          <ha-icon icon="mdi:clock-outline" aria-hidden="true"></ha-icon>Журнал
-        </button>
+        <div class="overview-actions">
+          <label class="overview-view-choice">Вид <select id="zont-view-mode">${viewOptions}</select></label>
+          <button type="button" class="overview-journal" data-overview-history>
+            <ha-icon icon="mdi:clock-outline" aria-hidden="true"></ha-icon>
+            <span class="overview-journal-narrow">Журнал</span>
+            <span class="overview-journal-wide">Открыть журнал</span>
+          </button>
+        </div>
       </div>
       <div class="overview-kpis">${kpis}</div>
       <div class="overview-middle">

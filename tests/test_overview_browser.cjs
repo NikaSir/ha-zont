@@ -51,16 +51,29 @@ async function assertOverviewLayout(overview, hostWidth, expectStacked) {
  }
  await assertFits(overview,`overview at ${hostWidth}px`);
 }
-(async()=>{
- const browser=await chromium.launch({headless:true,executablePath:process.env.ZONT_CHROMIUM_EXECUTABLE});
- try {
- for(const [width,height] of [[320,700],[390,844],[430,932],[932,430],[768,1024],[1024,768],[1440,900]]) {
-  const page=await browser.newPage({viewport:{width,height}});
-  const errors=[];page.on('pageerror',e=>{errors.push(e.message);console.error('PAGE ERROR:',e.message);});
-  // HA navigation uses same-origin history. about:blank has no usable pathname.
-  await page.route('http://zont.test/**',route=>route.fulfill({contentType:'text/html',body:'<html><body></body></html>'}));
-  await page.goto('http://zont.test/');
-  const light=width===320 || width===430;
+
+async function assertNavigationPlacement(panel, preference, layout) {
+ const shell=panel.locator('.nikas-shell');
+ const tabs=panel.locator('#zont-tabs');
+ const work=panel.locator('#zont-work');
+ await shell.and(panel.locator(`[data-zont-view="${preference}"][data-zont-layout="${layout}"]`)).waitFor();
+ assert.equal(await tabs.count(),1,'one navigation bar is reused');
+ assert.equal(await tabs.getByRole('button').count(),5);
+ const [tabsBounds,workBounds,domOrder]=await Promise.all([
+  tabs.boundingBox(),
+  work.boundingBox(),
+  tabs.evaluate(node=>Boolean(node.compareDocumentPosition(node.getRootNode().querySelector('#zont-work'))&Node.DOCUMENT_POSITION_FOLLOWING)),
+ ]);
+ assert.ok(tabsBounds&&workBounds);
+ const above=layout==='desktop';
+ assert.equal(domOrder,above,'keyboard order follows the visible navigation placement');
+ assert.ok(above
+  ? tabsBounds.y+tabsBounds.height<=workBounds.y+2
+  : workBounds.y+workBounds.height<=tabsBounds.y+2,
+ `navigation is ${above?'above':'below'} the work area in ${preference}/${layout}`);
+}
+
+async function mountOverviewFixture(page,width,light) {
   await page.setContent(`<style>html,body{margin:0;width:100%;height:100%;--primary-text-color:${light?'#141414':'#eee'};--secondary-text-color:${light?'#5f5f5f':'#aaa'};--card-background-color:${light?'#fdfdfd':'#202020'};--primary-background-color:${light?'#f7f7f7':'#111'};--secondary-background-color:${light?'#efefef':'#282828'};--divider-color:${light?'#ddd':'#444'};--primary-color:#03a9cf}zont-local-panel{display:block;width:100%;height:100%}</style>`);
   await page.addScriptTag({path:'custom_components/zont_local/frontend/zont-ui.js'});
   await page.evaluate(emptyOverviewHistory=>{
@@ -144,6 +157,19 @@ async function assertOverviewLayout(overview, hostWidth, expectStacked) {
    document.body.append(panel);
    window.testPanel=panel;
   },width===320);
+}
+
+(async()=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.ZONT_CHROMIUM_EXECUTABLE});
+ try {
+ for(const [width,height] of [[320,700],[390,844],[430,932],[932,430],[768,1024],[1024,768],[1280,720],[1440,900]]) {
+  const page=await browser.newPage({viewport:{width,height}});
+  const errors=[];page.on('pageerror',e=>{errors.push(e.message);console.error('PAGE ERROR:',e.message);});
+  // HA navigation uses same-origin history. about:blank has no usable pathname.
+  await page.route('http://zont.test/**',route=>route.fulfill({contentType:'text/html',body:'<html><body></body></html>'}));
+  await page.goto('http://zont.test/');
+  const light=width===320 || width===430;
+  await mountOverviewFixture(page,width,light);
   await page.locator('zont-local-panel .overview-metric').first().waitFor();
   await page.locator('zont-local-panel .overview-lamps .current').waitFor();
   const title=page.locator('zont-local-panel #zont-title');
@@ -189,7 +215,14 @@ async function assertOverviewLayout(overview, hostWidth, expectStacked) {
    }
    await before.dispose();
   }
-  const overview=page.locator('zont-local-panel .overview');
+  const panel=page.locator('zont-local-panel');
+  const overview=panel.locator('.overview');
+  const viewMode=panel.getByRole('combobox',{name:'Вид',exact:true});
+  assert.equal(await viewMode.inputValue(),'auto','a new browser context defaults to Auto');
+  assert.deepEqual(await viewMode.locator('option').allTextContents(),['Авто','Телефон','ПК']);
+  await assertNavigationPlacement(panel,'auto',width>=900?'desktop':'phone');
+  const journalLabel=width>=900?'Открыть журнал':'Журнал';
+  assert.ok(await overview.getByRole('button',{name:journalLabel,exact:true}).isVisible());
   const primaryCards=overview.locator('.overview-kpi');
   for(const [label,reading] of [['В доме','23,2'],['На улице','4,5'],['Подача','46,3']]){
    const card=primaryCards.filter({has:page.getByText(label,{exact:true})});
@@ -218,9 +251,27 @@ async function assertOverviewLayout(overview, hostWidth, expectStacked) {
   }
   await assertOverviewLayout(overview,width,width<900);
   if(width===932) {
-   const panel=page.locator('zont-local-panel');
    await panel.evaluate(el=>{el.style.width='calc(100% - 256px)';el.style.marginLeft='256px';});
+   await assertNavigationPlacement(panel,'auto','phone');
    await assertOverviewLayout(overview,676,true);
+   await panel.evaluate(el=>{el.style.width='100%';el.style.marginLeft='0';});
+   await assertNavigationPlacement(panel,'auto','desktop');
+  }
+  if(width===1280) {
+   await panel.evaluate(el=>{el.style.width='calc(100% - 256px)';el.style.marginLeft='256px';});
+   await assertNavigationPlacement(panel,'auto','desktop');
+   await assertOverviewLayout(overview,1024,false);
+   const tabs=panel.locator('#zont-tabs');
+   const work=panel.locator('#zont-work');
+   const before=await tabs.boundingBox();
+   assert.ok(await work.evaluate(node=>{node.scrollTop=node.scrollHeight;return node.scrollTop>0;}),'short desktop viewport scrolls the overview');
+   const after=await tabs.boundingBox();
+   assert.ok(Math.abs(before.y-after.y)<2,'upper desktop tabs remain visible during scrolling');
+   await tabs.locator('button[data-tab="statistics"]').click();
+   await panel.locator('.zont-work-view[data-view="statistics"]:not([hidden]) .ht-title').waitFor();
+   await tabs.locator('button[data-tab="overview"]').click();
+   await overview.waitFor();
+   assert.equal(await work.evaluate(node=>node.scrollTop),0,'navigation resets the work viewport to the top');
    await panel.evaluate(el=>{el.style.width='100%';el.style.marginLeft='0';});
   }
   if(process.env.ZONT_SCREENSHOT_DIR && [430,1440].includes(width)) {
@@ -538,9 +589,47 @@ async function assertOverviewLayout(overview, hostWidth, expectStacked) {
     }
    }
   }
+  if(width===430 || width===1440){
+   await panel.locator('#zont-tabs button[data-tab="overview"]').click();
+   await overview.waitFor();
+   const tabs=panel.locator('#zont-tabs');
+   const originalTabs=await tabs.elementHandle();
+   const forcedMode=width===430?'desktop':'phone';
+   await viewMode.selectOption(forcedMode);
+   await assertNavigationPlacement(panel,forcedMode,forcedMode);
+   assert.ok(await tabs.evaluate((node,original)=>node===original,originalTabs),'changing mode preserves the tab bar element');
+   await originalTabs.dispose();
+   assert.equal(await page.evaluate(()=>localStorage.getItem('nikas:zont:view-mode')),forcedMode);
+   await assertOverviewLayout(overview,width,true);
+   if(forcedMode==='phone'){
+    const activeView=panel.locator('.zont-work-view:not([hidden])');
+    assert.ok((await activeView.boundingBox()).width<=522,'phone mode retains compact content on a desktop');
+    assert.ok(await overview.getByRole('button',{name:'Журнал',exact:true}).isVisible());
+    await tabs.locator('button[data-tab="statistics"]').click();
+    await activeView.locator('.ht-title').waitFor();
+    assert.ok((await activeView.boundingBox()).width<=522,'phone mode also constrains secondary tabs');
+    await assertFits(activeView,'statistics in phone mode');
+    await tabs.locator('button[data-tab="overview"]').click();
+    await overview.waitFor();
+   }
+   await page.reload();
+   await mountOverviewFixture(page,width,light);
+   await assertNavigationPlacement(panel,forcedMode,forcedMode);
+   assert.equal(await viewMode.inputValue(),forcedMode,'chosen view survives a full reload');
+   if(forcedMode==='desktop'){
+    await page.setViewportSize({width:932,height:430});
+    await assertNavigationPlacement(panel,'desktop','desktop');
+    await assertOverviewLayout(overview,932,false);
+    // The following iteration opens this origin in a separate context and must use Auto.
+   }else{
+    await viewMode.selectOption('auto');
+    await assertNavigationPlacement(panel,'auto','desktop');
+    await assertOverviewLayout(overview,width,false);
+   }
+  }
   assert.deepEqual(errors,[]);
   await page.close();
  }
- console.log('Browser: 7 phone/tablet/desktop viewports, live overview, Recorder chart, journal navigation, sidebar host, all 5 tabs, no overflow and stable shell passed');
+ console.log('Browser: 8 viewports, Auto/Phone/PC, reload and browser isolation, upper/lower navigation, telemetry, Recorder, sidebar host, no overflow and stable shell passed');
  } finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

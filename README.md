@@ -6,7 +6,9 @@
 
 ZONT Local & UI for Home Assistant.
 
-UI **0.12.0-beta003 / b045** provides five read-only tabs: Обзор, Климат, Зоны, Статистика, История. The Overview shows live indoor, outdoor and main-boiler supply temperatures, a 24-hour Recorder chart, circuit states and an equipment summary. At wider panel widths, the chart and circuit states sit side by side. On phones, they stack above the equipment summary. Журнал opens the History tab at the 24-hour living-room view. The Statistics tab includes detailed equipment measurements and diagnostics.
+UI **0.12.0-beta004 / b046** provides five read-only tabs: Обзор, Климат, Зоны, Статистика, История. The Overview shows live indoor, outdoor and main-boiler supply temperatures, a 24-hour Recorder chart, circuit states and an equipment summary. Журнал opens the History tab at the 24-hour living-room view. The Statistics tab includes detailed equipment measurements and diagnostics.
+
+The Overview's **Вид** menu remembers the selected layout in each browser. **Авто** is the default and selects desktop at a panel width of 900 CSS pixels, taking the Home Assistant sidebar into account. **Телефон** uses a compact work area and bottom navigation. **ПК** places the tabs above the work area. In the desktop view, the chart and circuit states sit side by side when the panel has at least 900 CSS pixels of available width.
 
 The integration collects main and reserve boiler activity independently, retains observations across restarts and uses available Recorder history for 24-hour, 7-day and 30-day windows. ZONT circuit activity is reported separately from verified flame signals. Updates continue from main without GitHub Releases or tags.
 

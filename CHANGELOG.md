@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.0-beta004
+
+- Add a browser-local Вид setting with automatic, phone and desktop layouts.
+- Place the five ZONT tabs above the work area in desktop view and below it in phone view.
+- Shorten the desktop Overview chart so the equipment summary appears sooner.
+- Frontend cache build b046.
+
 ## 0.12.0-beta003
 
 - Adapt the ZONT Overview to desktop and phone layouts with live temperature cards, circuit states and an equipment summary.
