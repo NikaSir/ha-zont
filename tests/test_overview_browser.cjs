@@ -57,8 +57,12 @@ async function assertNavigationPlacement(panel, preference, layout) {
  const tabs=panel.locator('#zont-tabs');
  const work=panel.locator('#zont-work');
  await shell.and(panel.locator(`[data-zont-view="${preference}"][data-zont-layout="${layout}"]`)).waitFor();
+ const wideHeader=layout==='desktop' && await shell.evaluate(node=>node.clientWidth>=900);
+ await shell.and(panel.locator(`[data-zont-header="${wideHeader?'wide':'compact'}"]`)).waitFor();
  assert.equal(await tabs.count(),1,'one navigation bar is reused');
- assert.equal(await tabs.getByRole('button').count(),5);
+ const tabButtons=tabs.getByRole('button');
+ assert.deepEqual(await Promise.all((await tabButtons.all()).map(button=>button.locator('small').innerText())),
+  ['Обзор','Климат','Зоны','Статистика','История']);
  const [tabsBounds,workBounds,domOrder]=await Promise.all([
   tabs.boundingBox(),
   work.boundingBox(),
@@ -71,6 +75,42 @@ async function assertNavigationPlacement(panel, preference, layout) {
   ? tabsBounds.y+tabsBounds.height<=workBounds.y+2
   : workBounds.y+workBounds.height<=tabsBounds.y+2,
  `navigation is ${above?'above':'below'} the work area in ${preference}/${layout}`);
+ const overview=panel.locator('.zont-work-view[data-view="overview"]:not([hidden])');
+ const brand=panel.locator('#zont-title .zont-desktop-brand');
+ const overviewTitle=overview.getByRole('heading',{level:1,name:wideHeader?'Отопление':'Котельная',exact:true});
+ await overviewTitle.waitFor();
+ if(wideHeader){
+  await brand.waitFor();
+  assert.equal((await brand.innerText()).trim(),'Home Assistant NikaS');
+  assert.equal(await panel.getByRole('button',{name:'Home Assistant NikaS, вернуться к обзору'}).count(),1);
+  const header=panel.locator('.nikas-shell__header');
+  assert.equal(await header.locator('#zont-tabs').count(),1,'wide navigation belongs to the header row');
+  const boxes=await Promise.all([header,brand,tabButtons.first(),tabButtons.last(),panel.locator('#zont-menu'),panel.locator('#zont-refresh')]
+   .map(item=>item.boundingBox()));
+  const [bar,brandLabel,firstTab,lastTab,menu,refresh]=boxes;
+  assert.ok(boxes.every(Boolean),'all desktop header controls are visible');
+  const midpoint=box=>box.y+box.height/2;
+  assert.ok([brandLabel,firstTab,lastTab,menu,refresh].every(box=>Math.abs(midpoint(box)-midpoint(bar))<=2),
+   'brand, navigation and actions are vertically aligned in one row');
+  assert.ok(brandLabel.x+brandLabel.width<=firstTab.x+1 && lastTab.x+lastTab.width<=Math.min(menu.x,refresh.x)+1,
+   'brand precedes the tabs, with room for both actions on the right');
+  assert.ok(await tabs.locator('small').evaluateAll(labels=>labels.every(label=>label.scrollWidth<=label.clientWidth+1)),
+   'every desktop tab label fits without truncation');
+  await assertFits(header,'wide header');
+  const subtitle=overview.locator('.overview-desktop-subtitle');
+  assert.equal((await subtitle.innerText()).trim(),'Котельная · ZONT');
+  const [titleBox,subtitleBox,cards]=await Promise.all([overviewTitle,subtitle,overview.locator('.overview-kpis')]
+   .map(item=>item.boundingBox()));
+  assert.ok(titleBox && subtitleBox && cards && Math.abs(titleBox.x-subtitleBox.x)<=2 &&
+   titleBox.y+titleBox.height<=subtitleBox.y+2 && subtitleBox.y+subtitleBox.height<=cards.y+2,
+  'desktop title and subtitle align to the left above the cards');
+  const [titleSize,subtitleSize]=await Promise.all([overviewTitle,subtitle].map(item=>
+   item.evaluate(node=>parseFloat(getComputedStyle(node).fontSize))));
+  assert.ok(titleSize>=30 && titleSize>subtitleSize,
+   'the desktop heading is visibly larger than its subtitle');
+ }else{
+  assert.equal(await brand.isVisible(),false,'compact header retains the centered ZONT title');
+ }
 }
 
 async function mountOverviewFixture(page,width,light) {
@@ -179,11 +219,12 @@ async function mountOverviewFixture(page,width,light) {
    panel.hass={...panel.hass,themes:{darkMode}};
    panel.panel={...panel.panel,config:{...panel.panel.config,integration_version:'1.9.11-beta007'}};
   },!light);
-  await title.getByText(`UI v${uiVersion} / 1.9.11-beta007`,{exact:true}).waitFor({timeout:3000});
+  const expectedVersion=`UI v${uiVersion} / 1.9.11-beta007`;
+  await title.getByText(expectedVersion,{exact:true}).waitFor({state:'attached',timeout:3000});
   const heading=await title.evaluate(el=>{
    const rail=el.parentElement.getBoundingClientRect(), box=el.getBoundingClientRect();
    const version=el.querySelector('small'), style=getComputedStyle(version);
-   const button=el.parentElement.querySelector('#zont-refresh');
+   const button=el.getRootNode().querySelector('#zont-refresh');
    const rgb=getComputedStyle(button).backgroundColor.match(/[0-9.]+/g).map(Number);
    const linear=v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4;
    const lightness=rgb.slice(0,3).map(v=>linear(v>1?v/255:v))
@@ -194,9 +235,15 @@ async function mountOverviewFixture(page,width,light) {
      arrow:getComputedStyle(button.querySelector('ha-icon')).color,
      background:getComputedStyle(button).backgroundColor,contrast:1.05/(lightness+.05)};
   });
-  assert.ok(heading.center<1&&heading.overflow<=1);
-  assert.equal(heading.wrap,'nowrap');
-  assert.equal(heading.weight,'700');
+  if(width<900){
+   assert.ok(heading.center<1&&heading.overflow<=1);
+   assert.equal(heading.wrap,'nowrap');
+   assert.equal(heading.weight,'700');
+  }else{
+   assert.ok((await title.getAttribute('title')).includes(expectedVersion),'desktop title retains the full version in its tooltip');
+   assert.ok((await title.getAttribute('aria-describedby')).split(/\s+/).includes('zont-versions'),
+    'desktop title retains the full version for assistive technology');
+  }
   assert.equal(heading.arrow,light?'rgb(0, 0, 0)':'rgb(255, 255, 255)');
   if(light)assert.equal(heading.background,'rgb(255, 255, 255)');
   else assert.ok(heading.contrast>=3);
@@ -625,11 +672,13 @@ async function mountOverviewFixture(page,width,light) {
     await viewMode.selectOption('auto');
     await assertNavigationPlacement(panel,'auto','desktop');
     await assertOverviewLayout(overview,width,false);
+    await panel.locator('#zont-title').click();
+    assert.equal(new URL(page.url()).pathname,'/home/overview','desktop brand returns to the Home Assistant NikaS overview');
    }
   }
   assert.deepEqual(errors,[]);
   await page.close();
  }
- console.log('Browser: 8 viewports, Auto/Phone/PC, reload and browser isolation, upper/lower navigation, telemetry, Recorder, sidebar host, no overflow and stable shell passed');
+ console.log('Browser: 8 viewports, desktop header and page title, Auto/Phone/PC, reload and browser isolation, upper/lower navigation, telemetry, Recorder, sidebar host, no overflow and stable shell passed');
  } finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

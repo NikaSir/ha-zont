@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.0-beta005
+
+- Put the Home Assistant NikaS return button and ZONT tabs in a single header on wide desktop panels.
+- Use Отопление as the desktop Overview heading and Котельная · ZONT as its subtitle.
+- Show the UI and integration versions in the desktop return button tooltip and accessible description.
+- Frontend cache build b047.
+
 ## 0.12.0-beta004
 
 - Add a browser-local Вид setting with automatic, phone and desktop layouts.

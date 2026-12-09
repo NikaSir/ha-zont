@@ -89,6 +89,16 @@
     .overview-hero > div:first-child{flex:1;min-width:0}
     .overview-hero h1{font-size:clamp(23px,3.8cqi,34px);margin:0;line-height:1.2;font-weight:700}
     .overview-hero small{font-size:13px;line-height:1.4}
+    .overview-desktop-title,.overview-desktop-subtitle{display:none}
+    .nikas-shell[data-zont-header="wide"] .overview-compact-title,
+    .nikas-shell[data-zont-header="wide"] .overview-compact-subtitle{display:none}
+    .nikas-shell[data-zont-header="wide"] .overview-desktop-title{display:inline}
+    .nikas-shell[data-zont-header="wide"] .overview-hero h1{
+      font-size:clamp(32px,3.8cqi,48px);font-weight:750;line-height:1.06;
+    }
+    .nikas-shell[data-zont-header="wide"] .overview-desktop-subtitle{
+      display:block;margin:4px 0 0;color:var(--overview-muted);font-size:clamp(15px,1.65cqi,21px);line-height:1.3;
+    }
     .overview-actions{display:flex;align-items:center;gap:8px}
     .overview-view-choice{display:flex;align-items:center;gap:6px;color:var(--overview-muted);font-size:13px}
     .overview-view-choice select{
@@ -379,8 +389,14 @@
       `<option value="${value}"${value === (this._zontViewMode || "auto") ? " selected" : ""}>${label}</option>`).join("");
     return `<div class="overview">
       <div class="overview-hero">
-        <div><div class="overview-heading"><h1>Котельная</h1><div class="overview-lamps">${status.lamps}</div></div>
-          <small>${escape(hasIssue ? title+" · "+notes.join(" · ") : "ZONT")}</small></div>
+        <div>
+          <div class="overview-heading">
+            <h1><span class="overview-compact-title">Котельная</span><span class="overview-desktop-title">Отопление</span></h1>
+            <div class="overview-lamps">${status.lamps}</div>
+          </div>
+          <p class="overview-desktop-subtitle">Котельная · ZONT</p>
+          ${hasIssue ? `<small>${escape(title+" · "+notes.join(" · "))}</small>` : '<small class="overview-compact-subtitle">ZONT</small>'}
+        </div>
         <div class="overview-actions">
           <label class="overview-view-choice">Вид <select id="zont-view-mode">${viewOptions}</select></label>
           <button type="button" class="overview-journal" data-overview-history>
