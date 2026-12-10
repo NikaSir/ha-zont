@@ -14,8 +14,7 @@ class HTMLElementStub {
     return this.shadowRoot;
   }
 }
-const sourcePath = path.join(__dirname, "../custom_components/zont_local/frontend/zont-app.js");
-vm.runInNewContext(fs.readFileSync(sourcePath, "utf8"), {
+const context = vm.createContext({
   HTMLElement: HTMLElementStub,
   customElements: {
     get: (name) => elements.get(name),
@@ -23,7 +22,11 @@ vm.runInNewContext(fs.readFileSync(sourcePath, "utf8"), {
     whenDefined: (name) => Promise.resolve(elements.get(name)),
   },
   console,
-}, { filename: sourcePath });
+});
+for (const filename of ["zont-app.js", "daily-overview.js"]) {
+  const sourcePath = path.join(__dirname, "../custom_components/zont_local/frontend", filename);
+  vm.runInContext(fs.readFileSync(sourcePath, "utf8"), context, { filename: sourcePath });
+}
 const Panel = elements.get("zont-local-panel");
 assert.equal(typeof Panel, "function", "the actual standalone panel must register");
 
@@ -47,17 +50,50 @@ function entity(entityId, friendlyName, state, attributes = {}) {
   };
 }
 
-function dhwCard(items) {
+function heatingScheme(items) {
   const panel = new Panel();
   panel._registry = items.map((item) => item.entry);
   panel._hass = { states: Object.fromEntries(items.map((item) => [item.entry.entity_id, item.state])) };
   const discovered = panel._entries();
   assert.equal(discovered.length, items.length, "fixtures must pass the real ZONT entity discovery");
-  const html = panel._systemOverviewV089(discovered);
+  return panel._systemOverviewV089(discovered);
+}
+
+function dhwCard(items) {
+  const html = heatingScheme(items);
   const card = html.match(/<article\b[^>]*class="[^"]*\bz82-dhw-card\b[^"]*"[^>]*>[\s\S]*?<\/article>/);
   assert.ok(card, "the actual overview must render its DHW card");
   return card[0];
 }
+
+test("the hydraulic scheme reserves its flame icon for a dedicated burner signal", () => {
+  const stamp = new Date().toISOString();
+  const boilerSignal = (id, name, state, uniqueId, deviceClass) => {
+    const item = entity(`binary_sensor.${id}`, name, state, { device_class: deviceClass });
+    Object.assign(item.entry, { unique_id: uniqueId, config_entry_id: "zont" });
+    Object.assign(item.state, { last_changed: stamp, last_updated: stamp, last_reported: stamp });
+    return item;
+  };
+  const online = boilerSignal("online", "ZONT online", "on", "controller_online", "connectivity");
+  const circuit = boilerSignal("main_circuit", "Основной состояние", "on", "main_boiler", "heat");
+  const flame = boilerSignal("reserve_flame", "Пламя резервного котла", "on", "reserve_flame", "heat");
+  const cards = () => {
+    const markup = heatingScheme([online, circuit, flame]);
+    const boilerCard = /<article\b[^>]*class="[^"]*\bz82-boiler-card\b[^"]*"[^>]*>[\s\S]*?<\/article>/g;
+    return Array.from(markup.matchAll(boilerCard), match => match[0]);
+  };
+  const [main, reserve] = cards();
+  assert.match(main, /icon="mdi:heating-coil"[\s\S]*Контур активен/);
+  assert.doesNotMatch(main, /mdi:fire/);
+  assert.match(reserve, /class="z82-flame on" icon="mdi:fire"[\s\S]*Пламя есть/);
+  flame.state.state = "off";
+  assert.match(cards()[1], /icon="mdi:fire-off"[\s\S]*Пламени нет/);
+  online.state.state = "off";
+  for (const card of cards()) {
+    assert.match(card, /icon="mdi:help-circle-outline"[\s\S]*Нет данных/);
+    assert.doesNotMatch(card, /mdi:fire/);
+  }
+});
 
 function dhwStatus(items) {
   const status = dhwCard(items).match(/<div class="z82-dhw-temperature">[\s\S]*?<small>([^<]*)<\/small>/);

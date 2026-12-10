@@ -148,6 +148,8 @@
   p._htStatistics = function(items) {
     const days = daysOf(this), selected = this.__bsBoiler === 'reserve' ? 'reserve' : 'main';
     const state = this._boilerStatisticsData(), data = state.data || state.contextData;
+    const boilers = this._boilerIndicators?.(items);
+    const indicator = boilers?.[selected];
     const button = (attribute, key, label, active) => `<button type="button" ${attribute}="${key}" aria-pressed="${active}">${label}</button>`;
     const controls = '<div class="ht-filters"><div class="ht-pills bs-controls" aria-label="Котёл">' +
       button('data-bs-boiler','main','Основной',selected==='main') + button('data-bs-boiler','reserve','Резервный',selected==='reserve') + '</div>' +
@@ -156,10 +158,13 @@
     const boiler = data?.boilers?.find(b => b.id === selected);
     const statisticsSources = [];
     if (state.data && !state.error && boiler) {
-      if (typeof boiler.current?.active === 'boolean' && boiler.source?.entity_id) statisticsSources.push(boiler.source.entity_id);
+      const liveSignal = indicator?.flame?.state ? indicator.flame : indicator?.circuit;
+      if (liveSignal?.state && liveSignal.entityId === boiler.source?.entity_id && typeof boiler.current?.active === 'boolean') {
+        statisticsSources.push(liveSignal.entityId);
+      }
       if (finite(boiler.current?.modulation) && boiler.source?.modulation_entity_id) statisticsSources.push(boiler.source.modulation_entity_id);
     }
-    const equipment = `<section class="bs-equipment" data-equipment-section>${this._htEquipment(items, {embedded:true,statisticsSources})}</section>`;
+    const equipment = `<section class="bs-equipment" data-equipment-section>${this._htEquipment(items, {embedded:true,statisticsSources,boilers})}</section>`;
     const base = styles + '<h2 class="ht-title">Статистика котла</h2>' + controls;
     if (!data) {
       return base + `<div class="bs-note" role="status">${state.error ? 'Статистика недоступна: ' + esc(state.error) : 'Загружаю статистику…'}</div>` + equipment;
@@ -174,7 +179,7 @@
     const stamp = Number.isFinite(received) ? new Date(received).toLocaleString('ru', {
       day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:this._hass?.config?.time_zone,
     }) : 'время неизвестно';
-    const live = stale ? `Последние данные: ${esc(stamp)}` : boiler.current?.active === true ? 'Сейчас активен' : boiler.current?.active === false ? 'Сейчас неактивен' : 'Текущее состояние неизвестно';
+    const live = indicator?.label || 'Нет данных';
     const kind = burner ? 'Подтверждённый сигнал горелки' : 'Активность котлового контура ZONT';
     const collectionIssue = ['storage_error','starting'].includes(data.collection_status);
     let status;
@@ -185,7 +190,7 @@
     else if (data.collection_status === 'starting') status = '<strong>Сбор статистики запускается</strong>Загружаю сохранённую историю.';
     else if (!known) status = '<strong>Недостаточно данных</strong>Статистика появится после получения достоверных наблюдений.';
     else if (s.cycling_detected) status = `<strong>${burner ? 'Обнаружена серия коротких циклов' : 'Серия коротких включений контура'}</strong>Не менее трёх завершённых коротких включений за последний час.`;
-    else if (!burner) status = '<strong>Учёт активности контура</strong>Сигнал пламени отсутствует. Тактование горелки не оценивается.';
+    else if (!burner) status = '<strong>Учёт активности контура</strong>Нет подтверждённых данных о пламени. Тактование горелки не оценивается.';
     else if (recentCoverage < 95 || boiler.current?.active == null) status = '<strong>Данные за последний час неполные</strong>В известных интервалах серия коротких циклов не обнаружена.';
     else status = '<strong>Серии коротких циклов не обнаружены</strong>Оценка по наблюдениям за последний час.';
     const tone = state.error || data.collection_status === 'storage_error' || known && s.cycling_detected ? ' warn' : !stale && !collectionIssue && known && burner && recentCoverage >= 95 && boiler.current?.active != null ? ' good' : '';
@@ -203,18 +208,18 @@
     const source = boiler.source || {};
     const notification = data.notification_status === 'unsupported' ? 'Центр не поддерживает события котла' : 'Центр уведомлений не подключён';
     const diagnostics = `<details class="ht-card" data-detail="statistics-${selected}"><summary>Источники и качество данных</summary><div class="ht-detail">` +
-      line('Сигнал', kind) + line('Источник активности', source.entity_id) + line('Источник модуляции', source.modulation_entity_id) +
+      line('Сигнал', kind) + line(burner ? 'Источник сигнала пламени' : 'Источник состояния контура', source.entity_id) + line('Источник модуляции', source.modulation_entity_id) +
       line('Доступность контроллера', source.online_entity_id) + line('Разделение отопления и ГВС', source.mode_entity_id ? 'Есть источник режима' : 'Нет подтверждённого режима горелки') +
       line(stale ? 'Модуляция в последних данных' : 'Модуляция сейчас', finite(boiler.current?.modulation) ? number(boiler.current.modulation) + ' %' : null) +
       line('Время с модуляцией', duration(val('modulation_known_seconds'))) +
       line('Короткий цикл', `< ${duration(threshold)} · порог в параметрах интеграции`) +
       line('Уведомления', notification) +
       '<small>Состояние при запуске HA и после потери связи не считается включением. Разрывы исключены из времени наблюдения. При редком опросе короткое включение может не попасть в историю.</small></div></details>';
-    const refreshText = state.error ? `Не удалось обновить статистику: ${esc(state.error)}. ${state.data ? 'Показаны последние полученные данные.' : 'Нет данных выбранного периода.'}` :
+    const refreshText = state.error ? `Не удалось обновить статистику: ${esc(state.error)}. ${state.data ? `Последние данные статистики: ${esc(stamp)}.` : 'Нет данных выбранного периода.'}` :
       state.loading ? 'Обновляю данные…' : '';
     const refresh = `<div class="${state.error ? 'bs-note warn' : 'bs-coverage'}" role="status">${refreshText}</div>`;
     const warnings = Array.isArray(boiler.warnings) ? boiler.warnings.filter(Boolean).map(w => `<div class="bs-note">${esc(w)}</div>`).join('') : '';
-    return base + `<div class="bs-head"><strong>${esc(boiler.name)}</strong><span class="bs-live">${live}</span></div>` +
+    return base + `<div class="bs-head"><strong>${esc(boiler.name)}</strong><span class="bs-live">${esc(live)}</span></div>` +
       `<div class="bs-note${tone}" role="status">${status}</div>` + refresh +
       `<div class="bs-coverage">Учтено ${number(known ? s.coverage_percent : 0)} % периода · ${duration(known ? s.known_seconds : 0)} с данными</div>` + metrics +
       `<section class="ht-card ht-pad"><div class="ht-head">${burner ? 'Розжиги' : 'Включения'} по интервалам</div>${this._boilerCountChart(s, burner)}</section>` +

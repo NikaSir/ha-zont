@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.0-beta010
+
+- Distinguish confirmed flame, verified flame off, ZONT circuit activity and missing telemetry for each boiler. Keep the compact Overview layout from beta009.
+- Identify flame and circuit sources in diagnostics and use the same indicators in the hydraulic diagram.
+- Frontend cache build b052.
+
 ## 0.12.0-beta009
 
 - Place the circuits and electric heating before the 24-hour chart on the Overview.

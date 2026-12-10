@@ -39,6 +39,13 @@ const response = (days = 1, stats = summary) => ({
   ],
 });
 const tick = () => new Promise(resolve => setImmediate(resolve));
+const stamp = new Date().toISOString();
+const signal = (entity_id, original_name, unique_id, device_class) => ({
+  entry:{entity_id,original_name,unique_id,platform:'zont_ha',config_entry_id:'zont',device_id:'controller'},
+  state:{state:'on',attributes:{device_class},last_changed:stamp,last_reported:stamp},
+});
+const online = signal('binary_sensor.online','ZONT online','controller_online','connectivity');
+const activity = signal('binary_sensor.main','Основной состояние','main_boiler','heat');
 
 (async () => {
   const p = make();
@@ -47,16 +54,17 @@ const tick = () => new Promise(resolve => setImmediate(resolve));
   assert.equal(p._tabFromLocation(), 'statistics', 'saved Equipment links migrate to Statistics');
   const calls = [];
   p._hass.callWS = args => { calls.push(args); return Promise.resolve(response(args.days)); };
-  let html = p._htStatistics([]);
+  let html = p._htStatistics([activity,online]);
   assert.match(html, /Загружа/);
   assert.doesNotMatch(html, /Тактование не обнаружено|Штатная работа/);
   await tick();
-  html = p._htStatistics([]);
+  html = p._htStatistics([activity,online]);
   assert.equal(calls.length, 1, 'rendering does not duplicate a pending or cached request');
   assert.equal(calls[0].type, 'zont_local/boiler_statistics');
   assert.equal(calls[0].days, 1);
   assert.match(html, /Включения/);
   assert.match(html, /Время активности/);
+  assert.match(html, /class="bs-live">Контур активен</);
   assert.match(html, /83,3/);
   assert.match(html, /0\s*%/, 'measured zero modulation remains a numeric value');
   assert.match(html, /сигнал.*пламени|пламени.*сигнал/i);
@@ -94,13 +102,19 @@ const tick = () => new Promise(resolve => setImmediate(resolve));
   const stale = make(), healthy = response();
   healthy.boilers[0].signal_kind = 'burner';
   healthy.boilers[0].summary = {...summary,coverage_percent:100,recent_coverage_percent:100};
+  const liveFlame = signal('binary_sensor.main','Пламя основного котла','main_flame','heat');
   stale._hass.callWS = () => Promise.resolve(healthy);
-  stale._htStatistics([]); await tick();
-  assert.match(stale._htStatistics([]), /class="bs-note good"/, 'fresh complete burner observations support the positive status');
+  stale._htStatistics([liveFlame,online]); await tick();
+  assert.match(stale._htStatistics([liveFlame,online]), /class="bs-note good"/, 'fresh complete burner observations support the positive status');
+  assert.match(stale._htStatistics([liveFlame,online]), /class="bs-live">Пламя есть</);
+  const earlier = new Date(Date.now() - 20 * 60 * 1000).toISOString();
+  Object.assign(liveFlame.state, {last_reported:earlier,last_changed:earlier});
+  assert.match(stale._htStatistics([liveFlame,online]), /class="bs-live">Нет данных</,
+    'an archived on reading must not override stale direct telemetry');
   stale._hass.callWS = () => Promise.reject(new Error('offline'));
   stale._load(true); stale._htStatistics([]); await tick();
   html = stale._htStatistics([]);
-  assert.doesNotMatch(html, /class="bs-note good"|Сейчас активен/, 'a failed refresh cannot keep a current healthy assessment');
+  assert.doesNotMatch(html, /class="bs-note good"|class="bs-live">Пламя есть</, 'a failed refresh cannot keep a current healthy assessment');
   assert.match(html, /Последн|Устаревш|Не удалось обновить/);
   const recentGap = make(), longWindow = response(30);
   longWindow.boilers[0].signal_kind = 'burner';
@@ -123,12 +137,14 @@ const tick = () => new Promise(resolve => setImmediate(resolve));
   const liveFallback = make();
   liveFallback._hass.callWS = () => Promise.reject(new Error('not installed'));
   const liveItems = [
-    {entry:{entity_id:'binary_sensor.main',original_name:'Основной состояние',platform:'zont_ha'},state:{state:'on',attributes:{device_class:'heat'}}},
+    activity, online,
     {entry:{entity_id:'sensor.modulation',original_name:'Основной Модуляция',platform:'zont_ha'},state:{state:'17',attributes:{unit_of_measurement:'%'}}},
   ];
   liveFallback._htStatistics(liveItems); await tick();
   html = liveFallback._htStatistics(liveItems);
-  assert.match(html, /Работа котла.*Включено/, 'existing live equipment readings survive statistics failure');
+  const activeCircuit = /Контур ZONT<\/span><strong>Активен/;
+  const countActiveCircuits = html => Array.from(html.matchAll(new RegExp(activeCircuit, 'g'))).length;
+  assert.match(html, activeCircuit, 'existing live equipment readings survive statistics failure');
   assert.match(html, /Модуляция.*17 %/);
 
   const noSources = make(), unavailableSources = response();
@@ -138,29 +154,26 @@ const tick = () => new Promise(resolve => setImmediate(resolve));
   noSources._hass.callWS = () => Promise.resolve(unavailableSources);
   noSources._htStatistics(liveItems); await tick();
   html = noSources._htStatistics(liveItems).split('data-equipment-section')[1];
-  assert.match(html, /Работа котла.*Включено/, 'an accepted response without usable current sources cannot hide live activity');
+  assert.match(html, activeCircuit, 'an accepted response without usable current sources cannot hide live activity');
   assert.match(html, /Модуляция.*17 %/, 'an accepted response without usable modulation cannot hide its live fallback');
 
   const selective = make(), partialLive = response();
   partialLive.boilers[0].current.modulation = null;
-  const bothItems = [...liveItems, {
-    entry:{entity_id:'binary_sensor.reserve',original_name:'Резервный состояние',platform:'zont_ha'},
-    state:{state:'on',attributes:{device_class:'heat'}},
-  }];
+  const bothItems = [...liveItems, signal('binary_sensor.reserve','Резервный состояние','reserve_boiler','heat')];
   selective._hass.callWS = () => Promise.resolve(partialLive);
   selective._htStatistics(bothItems); await tick();
   html = selective._htStatistics(bothItems).split('data-equipment-section')[1];
-  assert.equal((html.match(/Работа котла/g) || []).length, 1, 'only the exact activity source already rendered above is removed');
+  assert.equal(countActiveCircuits(html), 1, 'only the exact activity source already rendered above is removed');
   assert.match(html, /Модуляция.*17 %/, 'deduplication is per field, even when another field has moved above');
   selective.__bsBoiler = 'reserve';
   html = selective._htStatistics(bothItems).split('data-equipment-section')[1];
-  assert.equal((html.match(/Работа котла/g) || []).length, 2, 'the other boiler retains live fields that are not rendered above');
+  assert.equal(countActiveCircuits(html), 2, 'the other boiler retains live fields that are not rendered above');
 
   const deduplicated = make();
   deduplicated._hass.callWS = () => Promise.resolve(response());
   deduplicated._htStatistics(liveItems); await tick();
   html = deduplicated._htStatistics(liveItems).split('data-equipment-section')[1];
-  assert.doesNotMatch(html, /Работа котла|Модуляция/, 'known fields relocated above are not repeated in equipment');
+  assert.doesNotMatch(html, /binary_sensor\.main|Модуляция/, 'known fields relocated above are not repeated in equipment');
 
   const partialChart = p._boilerCountChart({buckets:[{start:0,end:3600,activations:0,known_seconds:1}]},false);
   assert.match(partialChart, /неполные|Неполные/);
