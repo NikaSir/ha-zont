@@ -1,5 +1,5 @@
 // GENERATED FILE. DO NOT EDIT DIRECTLY.
-// ZONT autonomous UI 0.12.0-beta009 production bundle.
+// ZONT autonomous UI 0.12.0-beta010 production bundle.
 // One active shell: zont-local-panel / NikaS shell kit v2.1.
 
 // BEGIN custom_components/zont_local/frontend/nikas-specialized-shell.js
@@ -815,8 +815,8 @@ function navigateNikasShell(path, { captureSource = false } = {}) {
 // The generic renderer is embedded above; no runtime import chain is required.
 
 const ELEMENT_NAME = "zont-local-panel";
-const UI_VERSION = "0.12.0-beta009";
-const ASSET_VERSION = "0.12.0-beta009";
+const UI_VERSION = "0.12.0-beta010";
+const ASSET_VERSION = "0.12.0-beta010";
 const ASSET_ROOT = "/zont_local_panel/assets";
 const BOILER_CASING_IMAGE = `${ASSET_ROOT}/zont-boiler-casing-v0812.webp?v=${ASSET_VERSION}`;
 const DHW_SHELL_IMAGE = `${ASSET_ROOT}/zont-dhw-shell-v0812.webp?v=${ASSET_VERSION}`;
@@ -1056,7 +1056,7 @@ function installV0812() {
       + `${this._section("eBUS", this._grid(eBusHtml))}`;
   };
 
-  ElementClass.prototype._systemOverviewV089 = function systemOverviewV089(items) {
+  ElementClass.prototype._systemOverviewV089 = function systemOverviewV089(items, boilers = this._boilerIndicators?.(items)) {
     const mainFallback = this._boilerSet(items, false);
     const reserveFallback = this._boilerSet(items, true);
     const main = {
@@ -1231,21 +1231,26 @@ function installV0812() {
       <div class="z82-row"><span class="${tone}">${esc(label)}</span><strong>${esc(value(item, fallback))}</strong></div>`;
 
     const boilerCard = (number, subtitleText, set, reserve = false) => {
-      const statusItem = set.state;
+      const indicator = boilers?.[reserve ? "reserve" : "main"];
+      const flame = indicator?.flame?.state;
+      const signal = flame ? indicator.flame : indicator?.circuit;
+      const status = indicator?.label || "Нет данных";
+      const tone = flame === "on" ? "on" : signal?.state === "on" ? "ready"
+        : signal?.state === "off" ? "off" : "problem";
+      const statusItem = items.find(item => item.entry.entity_id === signal?.entityId);
       const visualItem = set.current || set.supply;
-      const boilerActive = active(statusItem);
       return `<article class="z82-equipment z82-boiler-card ${reserve ? "reserve" : ""}"${entityAttr(statusItem || visualItem)}>
         <header><h3>Котёл ${number}</h3><span>${esc(subtitleText)}</span></header>
         <div class="z82-boiler-visual">
-          <ha-icon class="z82-flame ${boilerActive ? "on" : ""}" icon="mdi:fire"></ha-icon>
+          <ha-icon class="z82-flame${flame === "on" ? " on" : ""}" icon="${esc(indicator?.icon || "mdi:help-circle-outline")}" aria-hidden="true"></ha-icon>
           <div class="z82-boiler-art"><i></i><b>${esc(value(visualItem))}</b>${!reserve ? '<span class="z82-mini-tank"></span>' : ""}</div>
-          ${statusDot(statusItem || visualItem)}
+          <i class="z82-dot ${tone}" title="${esc(status)}" aria-hidden="true"></i>
         </div>
         <div class="z82-rows">
           ${lineRow("Подача", set.supply || set.current, "hot")}
           ${lineRow("Обратка", set.ret, "cold")}
           ${!reserve ? lineRow("ГВС (бойлер)", dhwTemperature, "cold") : ""}
-          <div class="z82-row"><span>Статус</span><strong class="z82-state ${boilerActive ? "on" : ""}">${esc(state(statusItem, valid(visualItem) ? "Данные доступны" : "Нет данных"))}</strong></div>
+          <div class="z82-row z82-boiler-status"><span>Статус</span><strong class="z82-state ${tone}">${esc(status)}</strong></div>
         </div>
       </article>`;
     };
@@ -2296,6 +2301,7 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
   p._load = function(force = false) {
     if (force) {
       this._overviewReportRequest = null;
+      this._boilerReportRequest = null;
       this._overviewTemperatureHistory = null;
     }
     if (force && !this.__dailyHistoryLoading) this.__dailyHistory = null;
@@ -2424,11 +2430,9 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
     }
     .overview-equipment-item strong{display:flex;align-items:center;gap:5px;font-size:13px;font-weight:550}
     .overview-equipment-item ha-icon{--mdc-icon-size:18px;color:var(--overview-muted)}
-    .overview-equipment-item.is-active ha-icon{color:var(--warning-color,#ec7b2f)}
+    .overview-equipment-item.is-flame ha-icon{color:var(--warning-color,#ec7b2f)}
+    .overview-equipment-item.is-circuit-active ha-icon{color:var(--primary-color,#1976a4)}
     .overview-equipment-status{font-size:12px;color:var(--overview-muted);overflow-wrap:anywhere}
-    .overview-equipment-item.is-active .overview-equipment-status{
-      color:color-mix(in srgb,#28863f 55%,var(--primary-text-color,#151515));
-    }
     .overview-outlet-controls{display:flex;flex-wrap:wrap;align-items:center;column-gap:4px;min-width:0}
     .daily .overview-outlet-details{margin:0}
     .daily .overview-outlet-details > summary{
@@ -2525,59 +2529,135 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
         (!deviceClass || ["running", "power", "heat"].includes(deviceClass)) &&
         !/разреш|enable|ошиб|авари|неисправ|перегрев|блокир|error|fault|alarm|problem|overheat|lockout/.test(`${text(item)} ${entry.entity_id}`);
     });
-    for (const [name,pattern,icon] of [["Основной котёл",/горелк|burner/,"mdi:fire"],["Радиаторы",/радиатор|radiator/,"mdi:radiator"],["Тёплый пол",/т[её]пл.*пол|floor/,"mdi:heating-coil"],["Циркуляция",/циркуляц|circulation/,"mdi:pump"]]) {
+    for (const [name,pattern,icon] of [["Радиаторы",/радиатор|radiator/,"mdi:radiator"],["Тёплый пол",/т[её]пл.*пол|floor/,"mdi:heating-coil"],["Циркуляция",/циркуляц|circulation/,"mdi:pump"]]) {
       const signal = unique(operatingSignals.filter(item => pattern.test(text(item))));
       if (!signal) continue;
-      const pump = name !== "Основной котёл";
-      const state = pump && controllerOffline ? "unavailable" : signal.state?.state;
+      const state = controllerOffline ? "unavailable" : signal.state?.state;
       if (["on","active","running","heating"].includes(state)) {
-        nodes.push({name,icon,pump,tone:"is-on",label:pump ? "Включено" : "Горелка активна"});
+        nodes.push({name,icon,pump:true,tone:"is-on",label:"Включено"});
       } else if (state === "off") {
-        nodes.push({name,icon,pump,tone:"is-off",label:pump ? "Выключено" : "Горелка неактивна"});
+        nodes.push({name,icon,pump:true,tone:"is-off",label:"Выключено"});
       } else {
-        nodes.push({name,icon,pump,tone:"is-unavailable",label:pump ? "Недоступно" : "Данные горелки недоступны"});
+        nodes.push({name,icon,pump:true,tone:"is-unavailable",label:"Недоступно"});
       }
     }
     return {floors,metrics,nodes};
   };
   const freshnessLimit = 15 * 60 * 1000;
   const reportPollInterval = 60 * 1000;
-  p._refreshOverviewReports = function(readings) {
-    if(!this._hass?.callApi || readings.some(m=>m.value===null))return;
-    const ids=readings.filter(m=>!Number.isFinite(Date.parse(m.item.state.last_reported)))
-      .map(m=>m.item.entry.entity_id);
+  p._refreshOverviewReports = function(items, requestField) {
+    const hass = this._hass;
+    if (!hass?.callApi) return;
+    const ids = [...new Set(items.filter(item => !Number.isFinite(Date.parse(item.state?.last_reported)))
+      .map(item => item.entry.entity_id))];
     if(!ids.length)return;
     const key=ids.join(',');
-    const last=this._overviewReportRequest;
+    const last=this[requestField];
     if(last?.key===key && (last.pending || Date.now()-last.started<reportPollInterval))return;
-    const request={key,started:Date.now(),pending:true};
-    this._overviewReportRequest=request;
-    Promise.allSettled(ids.map(id=>Promise.resolve().then(()=>this._hass.callApi('GET','states/'+encodeURIComponent(id)))))
+    const request={key,started:Date.now(),pending:true,reports:last?.key===key ? last.reports : new Map()};
+    this[requestField]=request;
+    Promise.allSettled(ids.map(id=>Promise.resolve().then(()=>hass.callApi('GET','states/'+encodeURIComponent(id)))))
       .then(results=>{
-        if(this._overviewReportRequest!==request)return;
+        if(this[requestField]!==request)return;
         request.pending=false;
-        this._overviewReports=new Map(results.flatMap((result,index)=>
+        request.reports=new Map(results.flatMap((result,index)=>
           result.status==='fulfilled' && Number.isFinite(Date.parse(result.value?.last_reported))
-            ? [[ids[index],result.value.last_reported]] : []));
-        if(this.__zontShellV095?.active==='overview')this._queue();
+            ? [[ids[index],result.value]] : []));
+        const active = this.__zontShellV095?.active;
+        if (active === 'overview' || (active === 'statistics' && requestField === '_boilerReportRequest')) this._queue();
       });
+  };
+  const boilerRoles = {
+    main: /основн|(?:^|[^a-z])(?:main|primary)(?![a-z])/i,
+    reserve: /резерв|(?:^|[^a-z])(?:reserve|backup)(?![a-z])/i,
+  };
+  const boilerNonSignals = /разреш|запрос|потребност|команд|ошиб|авари|блокир|enable|demand|request|relay|error|fault|alarm|lockout/i;
+  const boilerFlameName = /горелк|плам|(?:^|[^a-z])(?:burner|flame)(?![a-z])/i;
+  const boilerCircuitName = /состояние|(?:^|[^a-z])(?:status|state)(?![a-z])/i;
+  const sameController = (a, b) => a.platform === b.platform &&
+    a.config_entry_id === b.config_entry_id && a.device_id === b.device_id;
+  const binaryValue = state => !state?.attributes?.restored && ['on','off'].includes(state?.state) ? state.state : null;
+  p._boilerIndicators = function(items) {
+    const states = this._hass?.states;
+    const byId = new Map(items.map(item => [item.entry.entity_id, item.state]));
+    const entries = (this._registry ?? items.map(item => item.entry)).filter(entry =>
+      ['zont','zont_ha'].includes(entry.platform) && !entry.disabled_by && entry.config_entry_id &&
+      entry.device_id && entry.unique_id && entry.entity_id.startsWith('binary_sensor.'));
+    const candidates = entries.map(entry => ({entry, state: states?.[entry.entity_id] ?? byId.get(entry.entity_id)}));
+    const deviceClass = ({entry,state}) => entry.original_device_class || state?.attributes?.device_class;
+    const readings = [];
+    const now = Date.now();
+    const select = (pool, suffix, name) => pool.filter(({entry}) => suffix.test(entry.unique_id) && name.test(entry.original_name));
+    const read = sources => {
+      if (sources.length !== 1) return {state:null, reason:sources.length ? 'Несколько источников' : 'Источник не найден'};
+      const item = sources[0], entityId = item.entry.entity_id;
+      const source = {entityId, state:null};
+      const online = candidates.filter(candidate => sameController(candidate.entry, item.entry) &&
+        /_online$/i.test(candidate.entry.unique_id) && [undefined,null,'connectivity'].includes(deviceClass(candidate)));
+      if (online.length !== 1) return {...source, reason:'Источник связи не определён'};
+      const link = binaryValue(online[0].state);
+      if (link !== 'on') return {...source, reason:link === 'off' ? 'Нет связи с ZONT' : 'Нет данных о связи с ZONT'};
+      const value = binaryValue(item.state);
+      if (value === null) return {...source, reason:'Нет данных'};
+      readings.push(item);
+      const cached = this._boilerReportRequest?.reports.get(entityId);
+      // The state stream omits unchanged reports. A GET receipt can extend
+      // freshness only for the same value, and never before the latest update.
+      const updated = Date.parse(item.state.last_updated || item.state.last_changed);
+      const liveReport = Date.parse(item.state.last_reported);
+      const cachedReport = cached?.state === value ? Date.parse(cached.last_reported) : NaN;
+      const reported = Number.isFinite(liveReport) ? liveReport
+        : cachedReport >= updated ? cachedReport : Date.parse(item.state.last_changed);
+      const reconnected = Date.parse(online[0].state.last_changed || online[0].state.last_updated);
+      if (!Number.isFinite(reported) || !Number.isFinite(reconnected) || reported < reconnected || reported > now) {
+        return {...source, reason:'Нет актуального сообщения от источника'};
+      }
+      if (now - reported > freshnessLimit) return {...source, reason:'Данные устарели'};
+      return {...source, state:value};
+    };
+    const result = Object.fromEntries(Object.entries(boilerRoles).map(([role, pattern]) => {
+      const other = boilerRoles[role === 'main' ? 'reserve' : 'main'];
+      // The registry identity is stable across display-name changes. Circuit
+      // activity, modulation and requests never qualify as direct flame data.
+      const pool = candidates.filter(item => {
+        const name = item.entry.original_name || '';
+        return pattern.test(name) && !other.test(name) && !boilerNonSignals.test(name) &&
+          [undefined,null,'heat','running'].includes(deviceClass(item));
+      });
+      const flameSources = select(pool, /_(burner|flame)$/i, boilerFlameName);
+      const circuitSources = select(pool, /_boiler$/i, boilerCircuitName);
+      const differentControllers = flameSources.length === 1 && circuitSources.length === 1 &&
+        !sameController(flameSources[0].entry, circuitSources[0].entry);
+      const flame = differentControllers
+        ? {entityId:flameSources[0].entry.entity_id, state:null, reason:'Источники относятся к разным контроллерам'}
+        : read(flameSources);
+      const circuit = read(circuitSources);
+      const indicator = flame.state === 'on' ? {label:'Пламя есть', icon:'mdi:fire', tone:'is-flame'}
+        : flame.state === 'off' ? {label:'Пламени нет', icon:'mdi:fire-off'}
+        : circuit.state === 'on' ? {label:'Контур активен', icon:'mdi:heating-coil', tone:'is-circuit-active'}
+        : circuit.state === 'off' ? {label:'Контур неактивен', icon:'mdi:heating-coil'}
+        : {label:'Нет данных', icon:'mdi:help-circle-outline'};
+      return [role, {...indicator, flame, circuit}];
+    }));
+    this._refreshOverviewReports(readings, '_boilerReportRequest');
+    return result;
   };
   const lamp = (icon, tone, label, kind) => '<span class="overview-lamp '+tone+'"'+
     (kind ? ' role="img" aria-label="'+escape(kind+' · '+label)+'" title="'+escape(label)+'"' : ' aria-hidden="true"')+
     '><ha-icon icon="'+icon+'" aria-hidden="true"></ha-icon>'+
     (icon === "mdi:clock-outline" ? '<span class="overview-lamp-question" aria-hidden="true">?</span>' : '')+'</span>';
-  p._overviewStatus = function(items, readings) {
+  p._overviewStatus = function(items, readings, boilers = {}) {
     const online = controllerConnectivity(items);
     const state = online?.state?.state;
     const connection = state==="on" ? ["mdi:cloud","online","ZONT на связи"]
       : state==="off" ? ["mdi:cloud-off-outline","offline","Нет связи с ZONT"]
       : ["mdi:cloud-question-outline","unknown","Нет данных о связи"];
     const transport = state==="on" ? this._connectionStatusV096(items,online) : null;
-    this._refreshOverviewReports(readings);
+    if (readings.every(m => m.value !== null)) this._refreshOverviewReports(readings.map(m => m.item), '_overviewReportRequest');
     // The compressed frontend stream may only include last_updated, which
     // does not advance when an unchanged measurement is reported again.
     const reports = readings.map(m=>m.value===null ? NaN : Date.parse(m.item.state.last_reported ||
-      this._overviewReports?.get(m.item.entry.entity_id)));
+      this._overviewReportRequest?.reports.get(m.item.entry.entity_id)?.last_reported));
     const age = reports.every(Number.isFinite) ? Date.now()-Math.min(...reports) : NaN;
     const freshness = !Number.isFinite(age) || age<0
       ? ["mdi:clock-outline","unknown","Нет данных о свежести"]
@@ -2585,12 +2665,16 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
       : ["mdi:check-circle-outline","current","Данные в HA актуальны"];
     const detail = status => '<div class="overview-status">'+lamp(...status)+escape(status[2])+'</div>';
     const suffix = Number.isFinite(age) && age>=0 ? ' · до '+Math.floor(age/60000)+' мин назад' : '';
+    const boilerDetails = Object.values(boilers).map(({flame,circuit}, index) => {
+      const signal = (name, source, values) => `<small>Котёл ${index + 1} · ${name} · ${escape(values[source.state] || source.reason)}${source.entityId ? ' · ' + escape(source.entityId) : ''}</small>`;
+      return signal('Пламя',flame,{on:'Есть',off:'Нет'}) + signal('Контур ZONT',circuit,{on:'Активен',off:'Неактивен'});
+    }).join('');
     return {
       lamps: lamp(...connection,"Связь")+lamp(...freshness,"Свежесть"),
       diagnostics: '<details class="overview-diagnostics" data-detail="zont-diagnostics"><summary>Диагностика ZONT</summary>'+
         detail(connection)+detail(freshness)+'<small>Канал к контроллеру · '+escape(transport && !transport.unknown ? transport.text : "Не подтверждён")+
         '</small><small>Отметка получения показаний в Home Assistant'+suffix+'</small>'+
-        readings.map(m=>'<small>'+escape(m.label)+' · '+escape(m.item?.entry.entity_id || "Источник не определён")+'</small>').join('')+'<small>Активность котлов по состоянию контуров ZONT</small></details>',
+        readings.map(m=>'<small>'+escape(m.label)+' · '+escape(m.item?.entry.entity_id || "Источник не определён")+'</small>').join('')+boilerDetails+'</details>',
     };
   };
   const pumpLabels = {
@@ -2631,7 +2715,8 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
     const hasIssue = missing || unavailableZones || errors || zonesToCheck;
     const title = errors ? "Требует внимания" : hasIssue ? "Есть замечания" : "Показания получены";
     const notes = [errors ? `Ошибок оборудования: ${errors}` : "",unavailableZones ? `Зон без связи: ${unavailableZones}` : "",missing ? `Нет показаний: ${missing}` : "",zonesToCheck ? `Зон для проверки: ${zonesToCheck}` : ""].filter(Boolean);
-    const status = this._overviewStatus(items,readings);
+    const boilers = this._boilerIndicators(items);
+    const status = this._overviewStatus(items,readings,boilers);
     const metricLabel = m => `<span class="overview-label"><ha-icon icon="${m.icon}" aria-hidden="true"></ha-icon>${escape(m.label)}</span>`;
     const metricValue = m => {
       const value = m.value===null ? "Нет данных" : escape(m.value.toLocaleString("ru",{maximumFractionDigits:2}))+
@@ -2660,19 +2745,11 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
       const pump = n.pump ? `<span class="overview-node-pump" role="img" aria-label="${pumpLabel}" title="${pumpLabel}"><ha-icon icon="mdi:fan" aria-hidden="true"></ha-icon></span>` : "";
       return `<div class="overview-node ${n.tone}${n.pump ? " has-reading" : ""}"><ha-icon icon="${n.icon}" aria-hidden="true"></ha-icon><strong>${n.name}</strong>${pump}<span class="overview-node-status">${n.label}</span></div>`;
     }).join("");
-    const boilerStatus = item => {
-      if (offline) return "Нет связи";
-      if (item?.state?.state === "on") return "Активен";
-      if (item?.state?.state === "off") return "Неактивен";
-      return "Нет данных";
-    };
     const dhw = metrics[1];
-    const equipmentSummary = [
-      ["Котёл 1",boilerStatus(equipment?.boilerActivity)],
-      ["Котёл 2",boilerStatus(equipment?.reserveActivity)],
-    ].map(([label,state]) => `<div class="overview-side-row overview-equipment-item${state === "Активен" ? " is-active" : ""}">
-      <strong><ha-icon icon="mdi:fire" aria-hidden="true"></ha-icon>${escape(label)}</strong>
-      <span class="overview-equipment-status">${escape(state)}</span></div>`).join("");
+    const equipmentSummary = Object.values(boilers).map(({label,icon,tone}, index) =>
+      `<div class="overview-side-row overview-equipment-item${tone ? ' ' + tone : ''}">
+      <strong><ha-icon icon="${icon}" aria-hidden="true"></ha-icon>Котёл ${index + 1}</strong>
+      <span class="overview-equipment-status">${label}</span></div>`).join("");
     const states = this._hass?.states || {};
     const outlets = (this._config().heating_outlets || []).map(outlet => {
       const state = states[outlet.entity_id]?.state;
@@ -2929,6 +3006,7 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
     .ht-settings .ht-pills button{display:inline-flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;min-height:44px}
     .ht-settings ha-icon{--mdc-icon-size:18px}
     .ht-inline-diagnostics{border-top:1px solid var(--divider-color)}.ht > .ht-card,.ht-grid > .ht-card{min-width:0}
+    .ht .z82-boiler-status > strong{max-width:none;white-space:normal;overflow-wrap:anywhere}
     .ht-count .ht-offline{color:var(--error-color,#d64545)}
     .ht-zone-title{min-width:0;min-height:44px;margin:-12px 0;padding:12px 0;border:0;background:transparent;color:inherit;font:inherit;text-align:start;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--primary-color);overflow-wrap:anywhere;cursor:pointer}
     .ht-zone-title:focus-visible{outline:2px solid var(--primary-color);outline-offset:3px;border-radius:3px}
@@ -3196,17 +3274,11 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
     const mainTemp=temps(primary).filter(i=>!excluded.test(ownText(i)));
     const reserveTemp=temps(reserve).filter(i=>!excluded.test(ownText(i)));
     const signal=re=>pick(items.filter(i=>i.entry.entity_id.startsWith('binary_sensor.')&&!/разреш|enable/.test(ownText(i))),re);
-    const boilerActivity=pool=>unique(pool.filter(i=>i.entry.entity_id.startsWith('binary_sensor.')&&
-      i.entry.platform==='zont_ha'&&i.state?.attributes?.device_class==='heat'&&/состояние|status/.test(ownText(i))));
     return {
       supply:preferred(mainTemp, /[eе]bus.*t°\s*тн/, /подач|supply|>>>/, /актуальн[а-яё]*[ _]+температур|actual[ _]+temp/),
       ret:pick(temps(primary),/обрат|return|<<</),
       reserve:preferred(reserveTemp,/актуальн[а-яё]*[ _]+температур|actual[ _]+temp/,/подач|supply|>>>/),
-      boilerActivity:boilerActivity(primary),
-      reserveActivity:boilerActivity(reserve),
       modulation:pick(primary,/модуляц|modulation/),
-      burner:signal(/горелк|burner|пламя|flame/),
-      online:unique(items.filter(i=>i.entry.entity_id.startsWith('binary_sensor.')&&i.state?.attributes?.device_class==='connectivity')),
       radiators:signal(/радиатор|radiator/),
       floor:signal(/т[её]пл.*пол|floor/),
       circulation:signal(/циркуляц|circulation/),
@@ -3214,7 +3286,7 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
     };
   };
   const signalValue=item=>missing(item?.state)?'Нет данных':['on','heating','active','running'].includes(item.state.state)?'Включено':['off','idle','standby'].includes(item.state.state)?'Выключено':'Состояние неизвестно';
-  p._htEquipment=function(items,{embedded=false,statisticsSources=[]}={}){
+  p._htEquipment=function(items,{embedded=false,statisticsSources=[],boilers=this._boilerIndicators?.(items)}={}){
     const m=this._htEquipmentModel(items);
     const relocated=item=>Boolean(item && statisticsSources.includes(item.entry.entity_id));
     const dhwStatus=this._dhwStateV096(items.filter(i=>/гвс|dhw/.test(ownText(i))));
@@ -3225,22 +3297,29 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
       return sources.length?sources.map(i=>line('Ошибки',value(i))).join(''):line('Ошибки','Нет данных');
     };
     const source=(label,item)=>line(label,esc(item?.entry.entity_id || 'Источник не определён'));
+    const signalLine=(name,signal,on,off)=>{
+      if(signal?.state && statisticsSources.includes(signal.entityId))return '';
+      const state=signal?.state==='on'?on:signal?.state==='off'?off:'Нет данных';
+      const reason=signal?.reason===state?null:signal?.reason;
+      return line(name,[state,signal?.entityId,reason].filter(Boolean).map(esc).join(' · '));
+    };
+    const boilerSignals=boiler=>signalLine('Пламя горелки',boiler?.flame,'Есть','Нет')+
+      signalLine('Контур ZONT',boiler?.circuit,'Активен','Неактивен');
     const card=(key,header,body,diagnostics)=>'<div class="ht-card"><div class="ht-pad"><div class="ht-head">'+header+
       '</div>'+body+'</div>'+inlineDetail(key,diagnostics)+'</div>';
     const main=card('boiler','<span>Котёл 1</span><span class="ht-status">Основной</span>',
       '<small>Отопление и ГВС</small>'+pair(m.supply,m.ret),
-      (!relocated(m.boilerActivity)&&m.boilerActivity?line('Работа котла',signalValue(m.boilerActivity)):'')+
-      (!relocated(m.burner)&&m.burner?line('Горелка',signalValue(m.burner)):'')+(!relocated(m.modulation)?line('Модуляция',value(m.modulation)):'')+
+      boilerSignals(boilers?.main)+(!relocated(m.modulation)?line('Модуляция',value(m.modulation)):'')+
       errors(/основн|main|[eе]bus/)+source('Источник подачи',m.supply)+source('Источник обратки',m.ret));
     const reserve=card('reserve-diagnostics','<span>Котёл 2</span><span class="ht-status">Резерв</span>',
-      line('Температура',value(m.reserve)),(!relocated(m.reserveActivity)&&m.reserveActivity?line('Работа котла',signalValue(m.reserveActivity)):'')+
+      line('Температура',value(m.reserve)),boilerSignals(boilers?.reserve)+
       errors(/резерв|reserve/)+source('Источник температуры',m.reserve));
     const circuits=[['radiators','Радиаторы',m.radiators],['floor','Тёплый пол',m.floor]].map(([key,name,item])=>
       card(key+'-diagnostics',name,'<div class="ht-foot">'+signalValue(item)+'</div>',source('Источник состояния',item))).join('');
     const water=card('dhw-diagnostics','<span>Горячая вода</span><span>'+value(m.dhw)+'</span>',
       line('Циркуляция',signalValue(m.circulation))+(dhwStatus?line(this._dhwSignalV096(dhwStatus)==='readiness'?'Готовность':'Состояние ГВС',esc(this._dhwStatusV096(dhwStatus))):''),
       source('Источник температуры ГВС',m.dhw)+source('Источник циркуляции',m.circulation));
-    const scheme=items.length?detail('scheme','Гидравлическая схема',this._systemOverviewV089(items)):'';
+    const scheme=items.length?detail('scheme','Гидравлическая схема',this._systemOverviewV089(items,boilers)):'';
     return (embedded?'<h3 class="bs-equipment-title">Оборудование</h3>':title('Оборудование'))+'<div class="ht-equipment-cards">'+main+reserve+'<div class="ht-grid">'+circuits+'</div>'+water+'</div>'+scheme;
   };
   p._htHistoryData=function(items){
@@ -3467,6 +3546,8 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
   p._htStatistics = function(items) {
     const days = daysOf(this), selected = this.__bsBoiler === 'reserve' ? 'reserve' : 'main';
     const state = this._boilerStatisticsData(), data = state.data || state.contextData;
+    const boilers = this._boilerIndicators?.(items);
+    const indicator = boilers?.[selected];
     const button = (attribute, key, label, active) => `<button type="button" ${attribute}="${key}" aria-pressed="${active}">${label}</button>`;
     const controls = '<div class="ht-filters"><div class="ht-pills bs-controls" aria-label="Котёл">' +
       button('data-bs-boiler','main','Основной',selected==='main') + button('data-bs-boiler','reserve','Резервный',selected==='reserve') + '</div>' +
@@ -3475,10 +3556,13 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
     const boiler = data?.boilers?.find(b => b.id === selected);
     const statisticsSources = [];
     if (state.data && !state.error && boiler) {
-      if (typeof boiler.current?.active === 'boolean' && boiler.source?.entity_id) statisticsSources.push(boiler.source.entity_id);
+      const liveSignal = indicator?.flame?.state ? indicator.flame : indicator?.circuit;
+      if (liveSignal?.state && liveSignal.entityId === boiler.source?.entity_id && typeof boiler.current?.active === 'boolean') {
+        statisticsSources.push(liveSignal.entityId);
+      }
       if (finite(boiler.current?.modulation) && boiler.source?.modulation_entity_id) statisticsSources.push(boiler.source.modulation_entity_id);
     }
-    const equipment = `<section class="bs-equipment" data-equipment-section>${this._htEquipment(items, {embedded:true,statisticsSources})}</section>`;
+    const equipment = `<section class="bs-equipment" data-equipment-section>${this._htEquipment(items, {embedded:true,statisticsSources,boilers})}</section>`;
     const base = styles + '<h2 class="ht-title">Статистика котла</h2>' + controls;
     if (!data) {
       return base + `<div class="bs-note" role="status">${state.error ? 'Статистика недоступна: ' + esc(state.error) : 'Загружаю статистику…'}</div>` + equipment;
@@ -3493,7 +3577,7 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
     const stamp = Number.isFinite(received) ? new Date(received).toLocaleString('ru', {
       day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:this._hass?.config?.time_zone,
     }) : 'время неизвестно';
-    const live = stale ? `Последние данные: ${esc(stamp)}` : boiler.current?.active === true ? 'Сейчас активен' : boiler.current?.active === false ? 'Сейчас неактивен' : 'Текущее состояние неизвестно';
+    const live = indicator?.label || 'Нет данных';
     const kind = burner ? 'Подтверждённый сигнал горелки' : 'Активность котлового контура ZONT';
     const collectionIssue = ['storage_error','starting'].includes(data.collection_status);
     let status;
@@ -3504,7 +3588,7 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
     else if (data.collection_status === 'starting') status = '<strong>Сбор статистики запускается</strong>Загружаю сохранённую историю.';
     else if (!known) status = '<strong>Недостаточно данных</strong>Статистика появится после получения достоверных наблюдений.';
     else if (s.cycling_detected) status = `<strong>${burner ? 'Обнаружена серия коротких циклов' : 'Серия коротких включений контура'}</strong>Не менее трёх завершённых коротких включений за последний час.`;
-    else if (!burner) status = '<strong>Учёт активности контура</strong>Сигнал пламени отсутствует. Тактование горелки не оценивается.';
+    else if (!burner) status = '<strong>Учёт активности контура</strong>Нет подтверждённых данных о пламени. Тактование горелки не оценивается.';
     else if (recentCoverage < 95 || boiler.current?.active == null) status = '<strong>Данные за последний час неполные</strong>В известных интервалах серия коротких циклов не обнаружена.';
     else status = '<strong>Серии коротких циклов не обнаружены</strong>Оценка по наблюдениям за последний час.';
     const tone = state.error || data.collection_status === 'storage_error' || known && s.cycling_detected ? ' warn' : !stale && !collectionIssue && known && burner && recentCoverage >= 95 && boiler.current?.active != null ? ' good' : '';
@@ -3522,18 +3606,18 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
     const source = boiler.source || {};
     const notification = data.notification_status === 'unsupported' ? 'Центр не поддерживает события котла' : 'Центр уведомлений не подключён';
     const diagnostics = `<details class="ht-card" data-detail="statistics-${selected}"><summary>Источники и качество данных</summary><div class="ht-detail">` +
-      line('Сигнал', kind) + line('Источник активности', source.entity_id) + line('Источник модуляции', source.modulation_entity_id) +
+      line('Сигнал', kind) + line(burner ? 'Источник сигнала пламени' : 'Источник состояния контура', source.entity_id) + line('Источник модуляции', source.modulation_entity_id) +
       line('Доступность контроллера', source.online_entity_id) + line('Разделение отопления и ГВС', source.mode_entity_id ? 'Есть источник режима' : 'Нет подтверждённого режима горелки') +
       line(stale ? 'Модуляция в последних данных' : 'Модуляция сейчас', finite(boiler.current?.modulation) ? number(boiler.current.modulation) + ' %' : null) +
       line('Время с модуляцией', duration(val('modulation_known_seconds'))) +
       line('Короткий цикл', `< ${duration(threshold)} · порог в параметрах интеграции`) +
       line('Уведомления', notification) +
       '<small>Состояние при запуске HA и после потери связи не считается включением. Разрывы исключены из времени наблюдения. При редком опросе короткое включение может не попасть в историю.</small></div></details>';
-    const refreshText = state.error ? `Не удалось обновить статистику: ${esc(state.error)}. ${state.data ? 'Показаны последние полученные данные.' : 'Нет данных выбранного периода.'}` :
+    const refreshText = state.error ? `Не удалось обновить статистику: ${esc(state.error)}. ${state.data ? `Последние данные статистики: ${esc(stamp)}.` : 'Нет данных выбранного периода.'}` :
       state.loading ? 'Обновляю данные…' : '';
     const refresh = `<div class="${state.error ? 'bs-note warn' : 'bs-coverage'}" role="status">${refreshText}</div>`;
     const warnings = Array.isArray(boiler.warnings) ? boiler.warnings.filter(Boolean).map(w => `<div class="bs-note">${esc(w)}</div>`).join('') : '';
-    return base + `<div class="bs-head"><strong>${esc(boiler.name)}</strong><span class="bs-live">${live}</span></div>` +
+    return base + `<div class="bs-head"><strong>${esc(boiler.name)}</strong><span class="bs-live">${esc(live)}</span></div>` +
       `<div class="bs-note${tone}" role="status">${status}</div>` + refresh +
       `<div class="bs-coverage">Учтено ${number(known ? s.coverage_percent : 0)} % периода · ${duration(known ? s.known_seconds : 0)} с данными</div>` + metrics +
       `<section class="ht-card ht-pad"><div class="ht-head">${burner ? 'Розжиги' : 'Включения'} по интервалам</div>${this._boilerCountChart(s, burner)}</section>` +

@@ -494,8 +494,8 @@
 // The generic renderer is embedded above; no runtime import chain is required.
 
 const ELEMENT_NAME = "zont-local-panel";
-const UI_VERSION = "0.12.0-beta009";
-const ASSET_VERSION = "0.12.0-beta009";
+const UI_VERSION = "0.12.0-beta010";
+const ASSET_VERSION = "0.12.0-beta010";
 const ASSET_ROOT = "/zont_local_panel/assets";
 const BOILER_CASING_IMAGE = `${ASSET_ROOT}/zont-boiler-casing-v0812.webp?v=${ASSET_VERSION}`;
 const DHW_SHELL_IMAGE = `${ASSET_ROOT}/zont-dhw-shell-v0812.webp?v=${ASSET_VERSION}`;
@@ -735,7 +735,7 @@ function installV0812() {
       + `${this._section("eBUS", this._grid(eBusHtml))}`;
   };
 
-  ElementClass.prototype._systemOverviewV089 = function systemOverviewV089(items) {
+  ElementClass.prototype._systemOverviewV089 = function systemOverviewV089(items, boilers = this._boilerIndicators?.(items)) {
     const mainFallback = this._boilerSet(items, false);
     const reserveFallback = this._boilerSet(items, true);
     const main = {
@@ -910,21 +910,26 @@ function installV0812() {
       <div class="z82-row"><span class="${tone}">${esc(label)}</span><strong>${esc(value(item, fallback))}</strong></div>`;
 
     const boilerCard = (number, subtitleText, set, reserve = false) => {
-      const statusItem = set.state;
+      const indicator = boilers?.[reserve ? "reserve" : "main"];
+      const flame = indicator?.flame?.state;
+      const signal = flame ? indicator.flame : indicator?.circuit;
+      const status = indicator?.label || "Нет данных";
+      const tone = flame === "on" ? "on" : signal?.state === "on" ? "ready"
+        : signal?.state === "off" ? "off" : "problem";
+      const statusItem = items.find(item => item.entry.entity_id === signal?.entityId);
       const visualItem = set.current || set.supply;
-      const boilerActive = active(statusItem);
       return `<article class="z82-equipment z82-boiler-card ${reserve ? "reserve" : ""}"${entityAttr(statusItem || visualItem)}>
         <header><h3>Котёл ${number}</h3><span>${esc(subtitleText)}</span></header>
         <div class="z82-boiler-visual">
-          <ha-icon class="z82-flame ${boilerActive ? "on" : ""}" icon="mdi:fire"></ha-icon>
+          <ha-icon class="z82-flame${flame === "on" ? " on" : ""}" icon="${esc(indicator?.icon || "mdi:help-circle-outline")}" aria-hidden="true"></ha-icon>
           <div class="z82-boiler-art"><i></i><b>${esc(value(visualItem))}</b>${!reserve ? '<span class="z82-mini-tank"></span>' : ""}</div>
-          ${statusDot(statusItem || visualItem)}
+          <i class="z82-dot ${tone}" title="${esc(status)}" aria-hidden="true"></i>
         </div>
         <div class="z82-rows">
           ${lineRow("Подача", set.supply || set.current, "hot")}
           ${lineRow("Обратка", set.ret, "cold")}
           ${!reserve ? lineRow("ГВС (бойлер)", dhwTemperature, "cold") : ""}
-          <div class="z82-row"><span>Статус</span><strong class="z82-state ${boilerActive ? "on" : ""}">${esc(state(statusItem, valid(visualItem) ? "Данные доступны" : "Нет данных"))}</strong></div>
+          <div class="z82-row z82-boiler-status"><span>Статус</span><strong class="z82-state ${tone}">${esc(status)}</strong></div>
         </div>
       </article>`;
     };

@@ -33,7 +33,6 @@ async function assertOverviewLayout(overview, hostWidth, expectStacked) {
  assert.ok(contours.y>=readings.y+readings.height-1 && boilers.y>=Math.max(contours.y+contours.height,heating.y+heating.height)-1);
  const [main,reserve]=await Promise.all(
   (await equipmentPanel.locator('.overview-equipment-item').all()).map(item=>item.boundingBox()));
- assert.equal(await equipmentPanel.locator('ha-icon[icon="mdi:fire"]').count(),2);
  if(expectStacked) {
   assert.ok(main.x<reserve.x && Math.abs(main.y-reserve.y)<2);
   assert.ok(chart.y>=boilers.y+boilers.height-1 && system.y>=chart.y+chart.height-1);
@@ -56,6 +55,21 @@ async function assertOverviewLayout(overview, hostWidth, expectStacked) {
   assert.ok((await svg.boundingBox()).width>chart.width*.68,'plot fills the chart column');
  }
  await assertFits(overview,`overview at ${hostWidth}px`);
+}
+
+async function assertBoilerIndicators(overview, expected) {
+ const rows=overview.locator('.overview-equipment-summary .overview-equipment-item');
+ assert.deepEqual((await rows.locator('strong').allTextContents()).map(text=>text.trim()),['Котёл 1','Котёл 2']);
+ for(const [index,[status,icon]] of expected.entries()) {
+  const row=rows.nth(index);
+  await row.getByText(status,{exact:true}).waitFor();
+  const indicator=row.locator('ha-icon');
+  assert.equal(await indicator.getAttribute('icon'),icon);
+  assert.equal(await indicator.getAttribute('aria-hidden'),'true','visible text conveys the boiler status');
+  await assertFits(row,`Котёл ${index+1} · ${status}`);
+ }
+ assert.equal(await overview.locator('ha-icon[icon="mdi:fire"]').count(),
+  expected.filter(([,icon])=>icon==='mdi:fire').length,'only confirmed flame uses the flame icon');
 }
 
 async function assertNavigationPlacement(panel, preference, layout) {
@@ -142,7 +156,19 @@ async function mountOverviewFixture(page,width,light) {
     ['binary_sensor.online','Controller online','on','']];
    panel._registry=data.map(([entity_id,name])=>({entity_id,original_name:name,platform:'zont'}));
    panel._hass={states:Object.fromEntries(data.map(([entity_id,friendly_name,state,unit_of_measurement])=>[entity_id,{entity_id,state,attributes:{friendly_name,unit_of_measurement},last_updated:new Date().toISOString()}]))};
+   const controller={platform:'zont',config_entry_id:'zont-test-entry',device_id:'zont-test-controller'};
+   Object.assign(panel._registry.find(entry=>entry.entity_id==='binary_sensor.online'),controller,{unique_id:'h2000_online'});
    panel._hass.states['binary_sensor.online'].attributes.device_class='connectivity';
+   for(const [id,unique_id,original_name,state] of [
+    ['main_flame','h2000_24_flame','Пламя основного котла','on'],
+    ['reserve_flame','h2000_30_flame','Пламя резервного котла','unavailable'],
+    ['main_circuit','h2000_24_boiler','Основной котёл · Состояние','off'],
+    ['reserve_circuit','h2000_30_boiler','Резервный котёл · Состояние','on'],
+   ]) {
+    const entity_id=`binary_sensor.${id}`;
+    panel._registry.push({entity_id,unique_id,original_name,...controller});
+    panel._hass.states[entity_id]={entity_id,state,attributes:{friendly_name:original_name,device_class:'heat'},last_reported:new Date().toISOString()};
+   }
    panel._areas=new Map([['child',{area_id:'child',name:'05 - Детская Ильи'}]]);
    panel._devices=new Map([['child',{id:'child',area_id:'child',labels:['datchik_klimata_pomeshcheniia'],name:'Zigbee Илья'}]]);
    panel._registry.push({entity_id:'sensor.child_ha',device_id:'child',original_device_class:'temperature',platform:'mqtt'});
@@ -163,7 +189,8 @@ async function mountOverviewFixture(page,width,light) {
    window.testHistoryRequests=[];
    panel._hass.callApi=async(method,path)=>{
     if(method==='GET' && path.startsWith('states/')){
-     return {last_reported:new Date().toISOString()};
+     const reading=panel.hass.states[decodeURIComponent(path.slice('states/'.length))];
+     return {state:reading?.state,last_reported:reading?.last_reported || new Date().toISOString()};
     }
     if(method==='GET' && path.startsWith('history/period/')){
      const request=new URL(path,location.origin).searchParams;
@@ -309,10 +336,42 @@ async function mountOverviewFixture(page,width,light) {
   const previewURL=new URL(previewRequest.path,'http://zont.test/');
   const start=Date.parse(decodeURIComponent(previewURL.pathname.split('/').at(-1)));
   assert.equal(Date.parse(previewURL.searchParams.get('end_time'))-start,24*3600000);
-  for(const equipment of ['Котёл 1','Котёл 2']){
-   assert.ok(await overview.locator('.overview-equipment-summary').getByText(equipment,{exact:true}).isVisible());
-  }
+  const initialBoilerIndicators=[['Пламя есть','mdi:fire'],['Контур активен','mdi:heating-coil']];
+  await assertBoilerIndicators(overview,initialBoilerIndicators);
   await assertOverviewLayout(overview,width,width<900);
+  if([390,1440].includes(width)) {
+   const boilerRows=overview.locator('.overview-equipment-item');
+   const mainBefore=await boilerRows.first().elementHandle();
+   const reserveBefore=await boilerRows.last().elementHandle();
+   const updateBoilers=updates=>page.evaluate(changes=>{
+    const panel=window.testPanel, states={...panel.hass.states};
+    for(const [id,change] of Object.entries(changes)){
+     const entityId=`binary_sensor.${id}`;
+     const time=change.last_reported || new Date().toISOString();
+     states[entityId]={...states[entityId],last_reported:time,last_updated:time,
+      last_changed:states[entityId].state===change.state ? states[entityId].last_changed || time : time,...change};
+    }
+    panel.hass={...panel.hass,states};
+   },updates);
+   await updateBoilers({main_flame:{state:'off'},main_circuit:{state:'on'},reserve_flame:{state:'on'}});
+   await assertBoilerIndicators(overview,[['Пламени нет','mdi:fire-off'],['Пламя есть','mdi:fire']]);
+   await updateBoilers({main_flame:{state:'on',last_reported:new Date(Date.now()-24*3600000).toISOString()},
+    main_circuit:{state:'off'},reserve_flame:{state:'unavailable'}});
+   await assertBoilerIndicators(overview,[['Контур неактивен','mdi:heating-coil'],['Контур активен','mdi:heating-coil']]);
+   await updateBoilers({main_flame:{state:'on'},reserve_circuit:{state:'unknown'}});
+   await assertBoilerIndicators(overview,[['Пламя есть','mdi:fire'],['Нет данных','mdi:help-circle-outline']]);
+   await updateBoilers({online:{state:'off'},reserve_flame:{state:'on'}});
+   await assertBoilerIndicators(overview,[['Нет данных','mdi:help-circle-outline'],['Нет данных','mdi:help-circle-outline']]);
+   await updateBoilers({online:{state:'on'}});
+   await assertBoilerIndicators(overview,[['Нет данных','mdi:help-circle-outline'],['Нет данных','mdi:help-circle-outline']]);
+   await updateBoilers({main_flame:{state:'on'},reserve_flame:{state:'unavailable'},reserve_circuit:{state:'on'}});
+   await assertBoilerIndicators(overview,initialBoilerIndicators);
+   assert.ok(await boilerRows.first().evaluate((row,before)=>row===before,mainBefore),'main boiler row stays mounted');
+   assert.ok(await boilerRows.last().evaluate((row,before)=>row===before,reserveBefore),'reserve boiler row stays mounted');
+   await mainBefore.dispose();
+   await reserveBefore.dispose();
+   await assertOverviewLayout(overview,width,width<900);
+  }
   if(width===932) {
    await panel.evaluate(el=>{el.style.width='calc(100% - 256px)';el.style.marginLeft='256px';});
    await assertNavigationPlacement(panel,'auto','phone');
@@ -662,7 +721,7 @@ async function mountOverviewFixture(page,width,light) {
     assert.equal(await page.locator('zont-local-panel #zont-tabs button').count(),5);
     assert.equal(await view.locator('[data-equipment-section]').count(),1);
     assert.equal(await view.getByText('Оборудование',{exact:true}).count(),1);
-    assert.match(await view.innerText(),/Сигнал пламени отсутствует/);
+    assert.ok(await view.getByText('Нет подтверждённых данных о пламени. Тактование горелки не оценивается.',{exact:false}).isVisible());
     assert.equal(await page.locator('zont-local-panel #zont-tabs [data-tab="equipment"]').count(),0);
     await assertFits(view,'statistics metrics');
     const diagnostics=view.locator('[data-detail="statistics-main"]');
@@ -761,6 +820,6 @@ async function mountOverviewFixture(page,width,light) {
   assert.deepEqual(errors,[]);
   await page.close();
  }
- console.log('Browser: 8 viewports, desktop header and page title, Auto/Phone/PC, reload and browser isolation, upper/lower navigation, telemetry, Recorder, sidebar host, no overflow and stable shell passed');
+ console.log('Browser: 8 viewports, desktop header and page title, Auto/Phone/PC, reload and browser isolation, upper/lower navigation, boiler indicators, telemetry, Recorder, sidebar host, no overflow and stable shell passed');
  } finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

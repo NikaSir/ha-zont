@@ -22,6 +22,7 @@
     .ht-settings .ht-pills button{display:inline-flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;min-height:44px}
     .ht-settings ha-icon{--mdc-icon-size:18px}
     .ht-inline-diagnostics{border-top:1px solid var(--divider-color)}.ht > .ht-card,.ht-grid > .ht-card{min-width:0}
+    .ht .z82-boiler-status > strong{max-width:none;white-space:normal;overflow-wrap:anywhere}
     .ht-count .ht-offline{color:var(--error-color,#d64545)}
     .ht-zone-title{min-width:0;min-height:44px;margin:-12px 0;padding:12px 0;border:0;background:transparent;color:inherit;font:inherit;text-align:start;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--primary-color);overflow-wrap:anywhere;cursor:pointer}
     .ht-zone-title:focus-visible{outline:2px solid var(--primary-color);outline-offset:3px;border-radius:3px}
@@ -289,17 +290,11 @@
     const mainTemp=temps(primary).filter(i=>!excluded.test(ownText(i)));
     const reserveTemp=temps(reserve).filter(i=>!excluded.test(ownText(i)));
     const signal=re=>pick(items.filter(i=>i.entry.entity_id.startsWith('binary_sensor.')&&!/разреш|enable/.test(ownText(i))),re);
-    const boilerActivity=pool=>unique(pool.filter(i=>i.entry.entity_id.startsWith('binary_sensor.')&&
-      i.entry.platform==='zont_ha'&&i.state?.attributes?.device_class==='heat'&&/состояние|status/.test(ownText(i))));
     return {
       supply:preferred(mainTemp, /[eе]bus.*t°\s*тн/, /подач|supply|>>>/, /актуальн[а-яё]*[ _]+температур|actual[ _]+temp/),
       ret:pick(temps(primary),/обрат|return|<<</),
       reserve:preferred(reserveTemp,/актуальн[а-яё]*[ _]+температур|actual[ _]+temp/,/подач|supply|>>>/),
-      boilerActivity:boilerActivity(primary),
-      reserveActivity:boilerActivity(reserve),
       modulation:pick(primary,/модуляц|modulation/),
-      burner:signal(/горелк|burner|пламя|flame/),
-      online:unique(items.filter(i=>i.entry.entity_id.startsWith('binary_sensor.')&&i.state?.attributes?.device_class==='connectivity')),
       radiators:signal(/радиатор|radiator/),
       floor:signal(/т[её]пл.*пол|floor/),
       circulation:signal(/циркуляц|circulation/),
@@ -307,7 +302,7 @@
     };
   };
   const signalValue=item=>missing(item?.state)?'Нет данных':['on','heating','active','running'].includes(item.state.state)?'Включено':['off','idle','standby'].includes(item.state.state)?'Выключено':'Состояние неизвестно';
-  p._htEquipment=function(items,{embedded=false,statisticsSources=[]}={}){
+  p._htEquipment=function(items,{embedded=false,statisticsSources=[],boilers=this._boilerIndicators?.(items)}={}){
     const m=this._htEquipmentModel(items);
     const relocated=item=>Boolean(item && statisticsSources.includes(item.entry.entity_id));
     const dhwStatus=this._dhwStateV096(items.filter(i=>/гвс|dhw/.test(ownText(i))));
@@ -318,22 +313,29 @@
       return sources.length?sources.map(i=>line('Ошибки',value(i))).join(''):line('Ошибки','Нет данных');
     };
     const source=(label,item)=>line(label,esc(item?.entry.entity_id || 'Источник не определён'));
+    const signalLine=(name,signal,on,off)=>{
+      if(signal?.state && statisticsSources.includes(signal.entityId))return '';
+      const state=signal?.state==='on'?on:signal?.state==='off'?off:'Нет данных';
+      const reason=signal?.reason===state?null:signal?.reason;
+      return line(name,[state,signal?.entityId,reason].filter(Boolean).map(esc).join(' · '));
+    };
+    const boilerSignals=boiler=>signalLine('Пламя горелки',boiler?.flame,'Есть','Нет')+
+      signalLine('Контур ZONT',boiler?.circuit,'Активен','Неактивен');
     const card=(key,header,body,diagnostics)=>'<div class="ht-card"><div class="ht-pad"><div class="ht-head">'+header+
       '</div>'+body+'</div>'+inlineDetail(key,diagnostics)+'</div>';
     const main=card('boiler','<span>Котёл 1</span><span class="ht-status">Основной</span>',
       '<small>Отопление и ГВС</small>'+pair(m.supply,m.ret),
-      (!relocated(m.boilerActivity)&&m.boilerActivity?line('Работа котла',signalValue(m.boilerActivity)):'')+
-      (!relocated(m.burner)&&m.burner?line('Горелка',signalValue(m.burner)):'')+(!relocated(m.modulation)?line('Модуляция',value(m.modulation)):'')+
+      boilerSignals(boilers?.main)+(!relocated(m.modulation)?line('Модуляция',value(m.modulation)):'')+
       errors(/основн|main|[eе]bus/)+source('Источник подачи',m.supply)+source('Источник обратки',m.ret));
     const reserve=card('reserve-diagnostics','<span>Котёл 2</span><span class="ht-status">Резерв</span>',
-      line('Температура',value(m.reserve)),(!relocated(m.reserveActivity)&&m.reserveActivity?line('Работа котла',signalValue(m.reserveActivity)):'')+
+      line('Температура',value(m.reserve)),boilerSignals(boilers?.reserve)+
       errors(/резерв|reserve/)+source('Источник температуры',m.reserve));
     const circuits=[['radiators','Радиаторы',m.radiators],['floor','Тёплый пол',m.floor]].map(([key,name,item])=>
       card(key+'-diagnostics',name,'<div class="ht-foot">'+signalValue(item)+'</div>',source('Источник состояния',item))).join('');
     const water=card('dhw-diagnostics','<span>Горячая вода</span><span>'+value(m.dhw)+'</span>',
       line('Циркуляция',signalValue(m.circulation))+(dhwStatus?line(this._dhwSignalV096(dhwStatus)==='readiness'?'Готовность':'Состояние ГВС',esc(this._dhwStatusV096(dhwStatus))):''),
       source('Источник температуры ГВС',m.dhw)+source('Источник циркуляции',m.circulation));
-    const scheme=items.length?detail('scheme','Гидравлическая схема',this._systemOverviewV089(items)):'';
+    const scheme=items.length?detail('scheme','Гидравлическая схема',this._systemOverviewV089(items,boilers)):'';
     return (embedded?'<h3 class="bs-equipment-title">Оборудование</h3>':title('Оборудование'))+'<div class="ht-equipment-cards">'+main+reserve+'<div class="ht-grid">'+circuits+'</div>'+water+'</div>'+scheme;
   };
   p._htHistoryData=function(items){

@@ -6,11 +6,11 @@
 
 ZONT Local & UI for Home Assistant.
 
-UI **0.12.0-beta009 / b051** provides five tabs: Обзор, Климат, Зоны, Статистика, Настройка. The Overview shows outdoor, floor and hot water temperatures, a 24-hour Recorder chart flanked by boiler states and supply and pressure readings, plus circuit and electric heating states. Статистика groups the equipment summary and the measurement history. Журнал opens the 24-hour living-room history directly. Настройка stores the display mode in the current browser.
+UI **0.12.0-beta010 / b052** provides five tabs: Обзор, Климат, Зоны, Статистика, Настройка. The Overview shows outdoor, floor and hot water temperatures, a 24-hour Recorder chart flanked by boiler states and supply and pressure readings, plus circuit and electric heating states. Статистика groups the equipment summary and the measurement history. Журнал opens the 24-hour living-room history directly. Настройка stores the display mode in the current browser.
 
 The Overview's **Вид** buttons remember the selected layout in each browser. Press the active device icon again to return to automatic layout. **Авто** is the default and selects desktop at a panel width of 900 CSS pixels, taking the Home Assistant sidebar into account. **Телефон** uses a compact work area and bottom navigation. **ПК** places the tabs above the work area. At a desktop panel width of at least 900 CSS pixels, Home Assistant NikaS and the tabs share a header row. The brand opens the parent dashboard and shows versions in a tooltip. The Overview puts readings at the top, then the full-width 24-hour chart. Below the chart, desktop view places circuits alongside the equipment and electric heating column.
 
-The integration collects main and reserve boiler activity independently, retains observations across restarts and uses available Recorder history for 24-hour, 7-day and 30-day windows. ZONT circuit activity is reported separately from verified flame signals. Updates continue from main without GitHub Releases or tags.
+The integration collects main and reserve boiler activity independently, retains observations across restarts and uses available Recorder history for 24-hour, 7-day and 30-day windows. The Overview shows flame on or off only from a fresh binary flame signal bound to that boiler. Otherwise it labels available ZONT circuit activity explicitly or shows «Нет данных». Diagnostics list the flame and circuit sources separately. eBUS modulation stays a separate measurement. Updates continue from main without GitHub Releases or tags.
 
 ## Boiler statistics
 
