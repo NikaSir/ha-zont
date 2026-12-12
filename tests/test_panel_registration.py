@@ -76,17 +76,26 @@ def main() -> None:
         def __init__(self) -> None:
             self.data: dict = {}
             self.http = Http()
+            self.config_entries = self
+
+        async def async_forward_entry_setups(self, _entry, platforms):
+            assert platforms == ["binary_sensor"]
+
+        async def async_unload_platforms(self, _entry, platforms):
+            assert platforms == ["binary_sensor"]
+            return True
 
     hass = Hass()
-    asyncio.run(zont_local.async_setup_entry(hass, object()))
+    entry = types.SimpleNamespace(entry_id="local-entry")
+    asyncio.run(zont_local.async_setup_entry(hass, entry))
     panel = registered[0]
     assert removed == ["dashboard-zont"]
     assert panel["frontend_url_path"] == "dashboard-zont"
     assert panel["webcomponent_name"] == "zont-local-panel"
-    assert panel["module_url"].endswith("?v=0.12.0-beta016&build=b058")
+    assert panel["module_url"].endswith("?v=0.12.0-beta017&build=b059")
     assert panel["sidebar_title"] == "Отопление"
     assert panel["config"]["title"] == "Отопление"
-    assert panel["config"]["integration_version"] == "0.12.0-beta016"
+    assert panel["config"]["integration_version"] == "0.12.0-beta017"
     assert panel["config"]["parent"]["path"] == "/home/overview"
     assert panel["config"]["source"]["transport"] == {
         "kind": "unknown",
@@ -117,12 +126,16 @@ def main() -> None:
     assert set(panel["config"]["zone_labels"]) == set(panel["config"]["zone_entities"])
     assert panel["config"]["zone_labels"]["climate.thermostat_zb_sn_04"] == "Детская Саши"
     assert "zone_sensors" not in panel["config"]
+    assert panel["config"]["boiler_operating_sources"]["main"] == (
+        "sensor.kontroller_otopleniia_nikas_h2000_pro_nikas_h2000_pro_ebus_osnovnoi_no2_moduliatsiia"
+    )
     assert [
         (outlet["entity_id"], outlet["on_below"], outlet["off_above"])
         for outlet in panel["config"]["heating_outlets"]
     ] == [("switch.socket_wf4", 8, 10), ("switch.socket_wf2", 8, 10), ("switch.socket_wf3", 8, 10)]
 
-    asyncio.run(zont_local.async_unload_entry(hass, object()))
+    assert panel["config"]["boiler_operating_sources"]["reserve"] == "local-entry_relay_8"
+    asyncio.run(zont_local.async_unload_entry(hass, entry))
     assert removed == ["dashboard-zont", "dashboard-zont"]
     assert statistics_lifecycle == ["setup", "unload"]
     print("ZONT panel registration lifecycle passed")
