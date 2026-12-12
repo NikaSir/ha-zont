@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.0-beta017
+
+- Show gas boiler operation from fresh eBUS modulation and electric boiler operation from the reported state of ZONT relay 8 in the Overview.
+- Frontend cache build b059.
+
 ## 0.12.0-beta016
 
 - Add Sasha’s room thermostat and its external room sensor to Zones.

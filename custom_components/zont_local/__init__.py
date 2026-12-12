@@ -23,11 +23,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         FRONTEND_PUBLIC_STATIC_PATH,
         FRONTEND_STATIC_PATH,
         FRONTEND_STATIC_REGISTERED,
+        MAIN_MODULATION_ENTITY,
         PANEL_ICON,
         PANEL_REGISTERED,
         PANEL_TITLE,
         PANEL_URL_PATH,
         PANEL_WEB_COMPONENT_NAME,
+        RESERVE_RELAY_SUFFIX,
         VERSION,
     )
 
@@ -85,6 +87,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     "confirmed": False,
                     "evidence": "upstream_entities_do_not_expose_transport",
                 },
+            },
+            "boiler_operating_sources": {
+                "main": MAIN_MODULATION_ENTITY,
+                "reserve": entry.entry_id + RESERVE_RELAY_SUFFIX,
             },
             # Temperature thresholds verified against enabled HA automations.
             "heating_outlets": [
@@ -163,6 +169,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     from .boiler_statistics import async_setup_statistics
 
     await async_setup_statistics(hass, entry)
+    await hass.config_entries.async_forward_entry_setups(entry, ["binary_sensor"])
     return True
 
 
@@ -173,6 +180,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     from .const import DOMAIN, PANEL_REGISTERED, PANEL_URL_PATH
     from .boiler_statistics import async_unload_statistics
 
+    if not await hass.config_entries.async_unload_platforms(entry, ["binary_sensor"]):
+        return False
     await async_unload_statistics(hass)
     domain_data = hass.data.get(DOMAIN, {})
     if domain_data.pop(PANEL_REGISTERED, False) and frontend.async_panel_exists(

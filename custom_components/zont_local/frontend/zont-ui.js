@@ -1,5 +1,5 @@
 // GENERATED FILE. DO NOT EDIT DIRECTLY.
-// ZONT autonomous UI 0.12.0-beta016 production bundle.
+// ZONT autonomous UI 0.12.0-beta017 production bundle.
 // One active shell: zont-local-panel / NikaS shell kit v2.1.
 
 // BEGIN custom_components/zont_local/frontend/nikas-specialized-shell.js
@@ -815,8 +815,8 @@ function navigateNikasShell(path, { captureSource = false } = {}) {
 // The generic renderer is embedded above; no runtime import chain is required.
 
 const ELEMENT_NAME = "zont-local-panel";
-const UI_VERSION = "0.12.0-beta016";
-const ASSET_VERSION = "0.12.0-beta016";
+const UI_VERSION = "0.12.0-beta017";
+const ASSET_VERSION = "0.12.0-beta017";
 const ASSET_ROOT = "/zont_local_panel/assets";
 const BOILER_CASING_IMAGE = `${ASSET_ROOT}/zont-boiler-casing-v0812.webp?v=${ASSET_VERSION}`;
 const MAIN_BOILER_THUMBNAIL = `${ASSET_ROOT}/vaillant-ecocompact-vsc-266-4-5-150.webp?v=${ASSET_VERSION}`;
@@ -2618,27 +2618,41 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
   const sameController = (a, b) => a.platform === b.platform &&
     a.config_entry_id === b.config_entry_id && a.device_id === b.device_id;
   const binaryValue = state => !state?.attributes?.restored && ['on','off'].includes(state?.state) ? state.state : null;
+  const modulationValue = state => {
+    if (state?.attributes?.restored || state?.attributes?.unit_of_measurement !== '%') return null;
+    const value = number(String(state.state).replace(',', '.'));
+    return value !== null && value >= 0 && value <= 100 ? value : null;
+  };
+  const workFreshnessLimit = 120_000;
   p._boilerIndicators = function(items) {
     const states = this._hass?.states;
+    const operatingSources = this._config?.().boiler_operating_sources || {};
     const byId = new Map(items.map(item => [item.entry.entity_id, item.state]));
-    const entries = (this._registry ?? items.map(item => item.entry)).filter(entry =>
+    const registry = this._registry ?? items.map(item => item.entry);
+    const entries = registry.filter(entry =>
       ['zont','zont_ha'].includes(entry.platform) && !entry.disabled_by && entry.config_entry_id &&
-      entry.device_id && entry.unique_id && entry.entity_id.startsWith('binary_sensor.'));
+      entry.device_id && entry.unique_id && (entry.entity_id.startsWith('binary_sensor.') ||
+        entry.entity_id === operatingSources.main));
     const candidates = entries.map(entry => ({entry, state: states?.[entry.entity_id] ?? byId.get(entry.entity_id)}));
     const deviceClass = ({entry,state}) => entry.original_device_class || state?.attributes?.device_class;
     const readings = [];
     const now = Date.now();
     const select = (pool, suffix, name) => pool.filter(({entry}) => suffix.test(entry.unique_id) && name.test(entry.original_name));
-    const read = sources => {
+    const read = (sources, valueOf = binaryValue, maxAge = freshnessLimit) => {
       if (sources.length !== 1) return {state:null, reason:sources.length ? 'Несколько источников' : 'Источник не найден'};
       const item = sources[0], entityId = item.entry.entity_id;
       const source = {entityId, state:null};
-      const online = candidates.filter(candidate => sameController(candidate.entry, item.entry) &&
-        /_online$/i.test(candidate.entry.unique_id) && [undefined,null,'connectivity'].includes(deviceClass(candidate)));
-      if (online.length !== 1) return {...source, reason:'Источник связи не определён'};
-      const link = binaryValue(online[0].state);
-      if (link !== 'on') return {...source, reason:link === 'off' ? 'Нет связи с ZONT' : 'Нет данных о связи с ZONT'};
-      const value = binaryValue(item.state);
+      // The local relay entity already verifies controller connectivity and freshness.
+      let reconnected = 0;
+      if (item.entry.platform !== 'zont_local') {
+        const online = candidates.filter(candidate => sameController(candidate.entry, item.entry) &&
+          /_online$/i.test(candidate.entry.unique_id) && [undefined,null,'connectivity'].includes(deviceClass(candidate)));
+        if (online.length !== 1) return {...source, reason:'Источник связи не определён'};
+        const link = binaryValue(online[0].state);
+        if (link !== 'on') return {...source, reason:link === 'off' ? 'Нет связи с ZONT' : 'Нет данных о связи с ZONT'};
+        reconnected = Date.parse(online[0].state.last_changed || online[0].state.last_updated);
+      }
+      const value = valueOf(item.state);
       if (value === null) return {...source, reason:'Нет данных'};
       readings.push(item);
       const cached = this._boilerReportRequest?.reports.get(entityId);
@@ -2646,14 +2660,13 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
       // freshness only for the same value, and never before the latest update.
       const updated = Date.parse(item.state.last_updated || item.state.last_changed);
       const liveReport = Date.parse(item.state.last_reported);
-      const cachedReport = cached?.state === value ? Date.parse(cached.last_reported) : NaN;
+      const cachedReport = cached?.state === item.state.state ? Date.parse(cached.last_reported) : NaN;
       const reported = Number.isFinite(liveReport) ? liveReport
         : cachedReport >= updated ? cachedReport : Date.parse(item.state.last_changed);
-      const reconnected = Date.parse(online[0].state.last_changed || online[0].state.last_updated);
       if (!Number.isFinite(reported) || !Number.isFinite(reconnected) || reported < reconnected || reported > now) {
         return {...source, reason:'Нет актуального сообщения от источника'};
       }
-      if (now - reported > freshnessLimit) return {...source, reason:'Данные устарели'};
+      if (now - reported > maxAge) return {...source, reason:'Данные устарели'};
       return {...source, state:value};
     };
     const result = Object.fromEntries(Object.entries(boilerRoles).map(([role, pattern]) => {
@@ -2662,7 +2675,8 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
       // activity, modulation and requests never qualify as direct flame data.
       const pool = candidates.filter(item => {
         const name = item.entry.original_name || '';
-        return pattern.test(name) && !other.test(name) && !boilerNonSignals.test(name) &&
+        return item.entry.entity_id.startsWith('binary_sensor.') &&
+          pattern.test(name) && !other.test(name) && !boilerNonSignals.test(name) &&
           [undefined,null,'heat','running'].includes(deviceClass(item));
       });
       const flameSources = select(pool, /_(burner|flame)$/i, boilerFlameName);
@@ -2678,7 +2692,25 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
         : circuit.state === 'on' ? {label:'Контур активен', icon:'mdi:heating-coil'}
         : circuit.state === 'off' ? {label:'Контур неактивен', icon:'mdi:heating-coil'}
         : {label:'Нет данных', icon:'mdi:help-circle-outline'};
-      return [role, {...indicator, flame, circuit}];
+      const workEntity = operatingSources[role];
+      let work = null;
+      if (workEntity && role === 'main') {
+        const sources = candidates.filter(item => item.entry.entity_id === workEntity && workEntity.startsWith('sensor.'));
+        const source = read(sources, modulationValue, workFreshnessLimit);
+        const modulation = source.state;
+        work = {...source, name:'Модуляция eBUS', active:modulation > 0,
+          reading:modulation === null ? null : `${modulation.toLocaleString('ru')} %`,
+          label:modulation === null ? 'Нет данных о модуляции' : modulation > 0 ? 'Горелка работает' : 'Горелка выключена'};
+      } else if (workEntity) {
+        const sources = registry.filter(entry => entry.platform === 'zont_local' && !entry.disabled_by &&
+          entry.unique_id === workEntity && entry.entity_id.startsWith('binary_sensor.'))
+          .map(entry => ({entry, state:states?.[entry.entity_id] ?? byId.get(entry.entity_id)}));
+        const source = read(sources, binaryValue, workFreshnessLimit);
+        const label = {on:'Реле замкнуто',off:'Реле разомкнуто'}[source.state];
+        work = {...source, name:'Реле № 8 ZONT', active:source.state === 'on', reading:label,
+          label:label || 'Нет данных о реле'};
+      }
+      return [role, {...indicator, flame, circuit, work}];
     }));
     this._refreshOverviewReports(readings, '_boilerReportRequest');
     return result;
@@ -2706,9 +2738,10 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
       : ["mdi:check-circle-outline","current","Данные в HA актуальны"];
     const detail = status => '<div class="overview-status">'+lamp(...status)+escape(status[2])+'</div>';
     const suffix = Number.isFinite(age) && age>=0 ? ' · до '+Math.floor(age/60000)+' мин назад' : '';
-    const boilerDetails = Object.values(boilers).map(({flame,circuit}, index) => {
-      const signal = (name, source, values) => `<small>Котёл ${index + 1} · ${name} · ${escape(values[source.state] || source.reason)}${source.entityId ? ' · ' + escape(source.entityId) : ''}</small>`;
-      return signal('Пламя',flame,{on:'Есть',off:'Нет'}) + signal('Контур ZONT',circuit,{on:'Активен',off:'Неактивен'});
+    const boilerDetails = Object.values(boilers).map(({flame,circuit,work}, index) => {
+      const signal = (name, source, value) => `<small>Котёл ${index + 1} · ${name} · ${escape(value || source.reason)}${source.entityId ? ' · ' + escape(source.entityId) : ''}</small>`;
+      return (work ? signal(work.name,work,work.reading) : signal('Пламя',flame,{on:'Есть',off:'Нет'}[flame.state])) +
+        signal('Контур ZONT',circuit,{on:'Активен',off:'Неактивен'}[circuit.state]);
     }).join('');
     return {
       lamps: lamp(...connection,"Связь")+lamp(...freshness,"Свежесть"),
@@ -2778,10 +2811,10 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
       const pump = n.pump ? `<span class="overview-node-pump" role="img" aria-label="${pumpLabel}" title="${pumpLabel}"><ha-icon icon="mdi:fan" aria-hidden="true"></ha-icon></span>` : "";
       return `<div class="overview-node ${n.tone}${n.pump ? " has-reading" : ""}"><ha-icon icon="${n.icon}" aria-hidden="true"></ha-icon><strong>${n.name}</strong>${pump}<span class="overview-node-status">${n.label}</span></div>`;
     }).join("");
-    const equipmentSummary = Object.values(boilers).map(({label,flame}, index) =>
-      `<div class="overview-side-row overview-equipment-item${flame.state === 'on' ? ' is-flame' : ''}">
+    const equipmentSummary = Object.values(boilers).map(({label,flame,work}, index) =>
+      `<div class="overview-side-row overview-equipment-item${(work ? work.active : flame.state === 'on') ? ' is-flame' : ''}">
       <strong><ha-icon icon="mdi:fire" aria-hidden="true"></ha-icon>Котёл ${index + 1}</strong>
-      <span class="overview-equipment-status">${label}</span></div>`).join("");
+      <span class="overview-equipment-status">${work?.label || label}</span></div>`).join("");
     const states = this._hass?.states || {};
     const outlets = (this._config().heating_outlets || []).map(outlet => {
       const state = states[outlet.entity_id]?.state;

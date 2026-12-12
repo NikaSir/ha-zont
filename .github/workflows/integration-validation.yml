@@ -41,18 +41,20 @@ jobs:
           python tests/test_boiler_stats.py
           python tests/test_boiler_statistics_service.py
       - name: Check standalone panel registration
-        run: python tests/test_panel_registration.py
+        run: |
+          python tests/test_panel_registration.py
+          python tests/test_reserve_relay.py
       - name: Check NikaS v2.2 shell geometry and boundary guard
         run: |
           python tests/test_zont_shell_v22.py
           node tests/shell_v2_harness.mjs
       - name: Check main version synchronization
         run: |
-          grep -F 'VERSION = "0.12.0-beta016"' custom_components/zont_local/const.py
-          grep -F 'FRONTEND_BUILD = "b058"' custom_components/zont_local/const.py
-          grep -F '"version": "0.12.0-beta016"' custom_components/zont_local/manifest.json
-          grep -F 'version: 0.12.0-beta016' dashboard/manifest/zont.yaml
-          grep -F 'const UI_VERSION = "0.12.0-beta016"' custom_components/zont_local/frontend/zont-ui.js
+          grep -F 'VERSION = "0.12.0-beta017"' custom_components/zont_local/const.py
+          grep -F 'FRONTEND_BUILD = "b059"' custom_components/zont_local/const.py
+          grep -F '"version": "0.12.0-beta017"' custom_components/zont_local/manifest.json
+          grep -F 'version: 0.12.0-beta017' dashboard/manifest/zont.yaml
+          grep -F 'const UI_VERSION = "0.12.0-beta017"' custom_components/zont_local/frontend/zont-ui.js
       - name: Enforce NikaS UI standard v2.2
         run: python scripts/check_nikas_ui_standard.py
       - name: Verify pinned standard documents
