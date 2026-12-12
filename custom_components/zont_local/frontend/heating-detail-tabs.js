@@ -16,11 +16,13 @@
   const title = text => `<h2 class="ht-title">${text}</h2>`;
   const warning = text => `<div class="ht-warning">${esc(text)}</div>`;
   const styles = `<style>
-    .ht{max-width:660px;margin:0 auto;color:var(--primary-text-color)}.ht-title{font-size:24px!important;margin:0 0 16px!important}.ht h3{font-size:14px;font-weight:500;color:var(--secondary-text-color);margin:17px 0 9px}.ht-card{background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:16px;overflow:hidden;margin:0 0 10px}.ht-pad{padding:15px}.ht-head{display:flex;justify-content:space-between;align-items:start;gap:10px;font-size:16px;font-weight:500}.ht small{font-size:12px;line-height:1.45;color:var(--secondary-text-color)}.ht-status{font-size:12px;color:var(--secondary-text-color);font-weight:400}.ht-heating{color:var(--warning-color,#d78c35)}.ht-values{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:16px}.ht-values>div+div{border-left:1px solid var(--divider-color);padding-left:14px}.ht-values strong{font-size:27px;display:block;margin-top:4px;font-weight:500;font-variant-numeric:tabular-nums}.ht-values em{font-style:normal;font-size:15px}.ht-foot{border-top:1px solid var(--divider-color);padding-top:10px;margin-top:12px;font-size:12px;color:var(--secondary-text-color)}.ht-line{display:flex;justify-content:space-between;gap:14px;align-items:center;min-height:40px;padding:8px 0;border-bottom:1px solid var(--divider-color);font-size:13px;overflow-wrap:anywhere}.ht-line:last-child{border:0}.ht-line span{color:var(--secondary-text-color)}.ht-line strong{font-size:13px;font-weight:500;text-align:right;min-width:0}.ht summary{list-style:none;padding:13px 15px;min-height:48px;font-size:14px;display:flex;justify-content:space-between;gap:10px;align-items:center}.ht summary::-webkit-details-marker{display:none}.ht summary:after{content:'⌄';color:var(--secondary-text-color)}.ht details[open]>summary:after{content:'⌃'}.ht-detail{padding:0 15px 14px}.ht-warning{padding:12px 14px;border-radius:14px;background:color-mix(in srgb,var(--warning-color,#d78c35) 12%,var(--card-background-color));font-size:13px;margin-bottom:12px}.ht-count{font-size:13px;color:var(--secondary-text-color);margin-bottom:15px}.ht-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.ht-pills{display:flex;gap:4px;padding:4px;border-radius:12px;background:var(--secondary-background-color);margin-bottom:12px}.ht .ht-pills button{flex:1;min-width:0;border:0;background:transparent;color:var(--secondary-text-color);font-size:13px;padding:7px 5px;min-height:40px}.ht .ht-pills button[aria-pressed=true]{background:var(--card-background-color);color:var(--primary-color)}.ht-chart{display:block;width:100%;height:auto}.ht-chart text{fill:var(--secondary-text-color);font-size:12px}.ht-range{font-size:12px;color:var(--secondary-text-color);padding:8px 0}.ht-band{height:12px;background:var(--secondary-background-color);border-radius:4px;position:relative;overflow:hidden;margin:8px 0 14px}.ht-band i{position:absolute;top:0;height:100%;background:var(--primary-color);border-radius:2px}.ht-source-id{font-size:11px;overflow-wrap:anywhere;display:block;color:var(--secondary-text-color)}
+    .ht{max-width:660px;margin:0 auto;color:var(--primary-text-color)}.ht-title{font-size:24px!important;margin:0 0 16px!important}.ht h3{font-size:14px;font-weight:500;color:var(--secondary-text-color);margin:17px 0 9px}.ht-card{background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:16px;overflow:hidden;margin:0 0 10px}.ht-pad{padding:15px}.ht-head{display:flex;justify-content:space-between;align-items:start;gap:10px;font-size:16px;font-weight:500}.ht small{font-size:12px;line-height:1.45;color:var(--secondary-text-color)}.ht-status{font-size:12px;color:var(--secondary-text-color);font-weight:400}.ht-heating{color:var(--warning-color,#d78c35)}.ht-values{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:16px}.ht-values>div+div{border-left:1px solid var(--divider-color);padding-left:14px}.ht-values strong{font-size:27px;display:block;margin-top:4px;font-weight:500;font-variant-numeric:tabular-nums}.ht-values em{font-style:normal;font-size:15px}.ht-foot{border-top:1px solid var(--divider-color);padding-top:10px;margin-top:12px;font-size:12px;color:var(--secondary-text-color)}.ht-line{display:flex;justify-content:space-between;gap:14px;align-items:center;min-height:40px;padding:8px 0;border-bottom:1px solid var(--divider-color);font-size:13px;overflow-wrap:anywhere}.ht-line:last-child{border:0}.ht-line span{color:var(--secondary-text-color)}.ht-line strong{font-size:13px;font-weight:500;text-align:right;min-width:0}.ht summary{list-style:none;padding:13px 15px;min-height:48px;font-size:14px;display:flex;justify-content:space-between;gap:10px;align-items:center}.ht summary::-webkit-details-marker{display:none}.ht summary:after{content:'⌄';color:var(--secondary-text-color)}.ht details[open]>summary:after{content:'⌃'}.ht-detail{padding:0 15px 14px}.ht-warning{padding:12px 14px;border-radius:14px;background:color-mix(in srgb,var(--warning-color,#d78c35) 12%,var(--card-background-color));font-size:13px;margin-bottom:12px}.ht-count{font-size:13px;color:var(--secondary-text-color);margin-bottom:15px}.ht-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    .ht-pills{display:flex;gap:6px;margin-bottom:12px}
+    .ht-pills .zont-button{flex:1;min-width:0;padding-inline:5px;text-align:center}
+    .ht-chart{display:block;width:100%;height:auto}.ht-chart text{fill:var(--secondary-text-color);font-size:12px}.ht-range{font-size:12px;color:var(--secondary-text-color);padding:8px 0}.ht-band{height:12px;background:var(--secondary-background-color);border-radius:4px;position:relative;overflow:hidden;margin:8px 0 14px}.ht-band i{position:absolute;top:0;height:100%;background:var(--primary-color);border-radius:2px}.ht-source-id{font-size:11px;overflow-wrap:anywhere;display:block;color:var(--secondary-text-color)}
     .ht .ht-section-choice{max-width:22rem}
     .ht-settings .ht-pills{margin-top:8px}
-    .ht-settings .ht-pills button{display:inline-flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;min-height:44px}
-    .ht-settings ha-icon{--mdc-icon-size:18px}
+    .ht-settings .ht-pills .zont-button{flex-wrap:wrap}
     .ht-inline-diagnostics{border-top:1px solid var(--divider-color)}.ht > .ht-card,.ht-grid > .ht-card{min-width:0}
     .ht .z82-boiler-status > strong{max-width:none;white-space:normal;overflow-wrap:anywhere}
     .ht-count .ht-offline{color:var(--error-color,#d64545)}
@@ -298,7 +300,7 @@
       radiators:signal(/радиатор|radiator/),
       floor:signal(/т[её]пл.*пол|floor/),
       circulation:signal(/циркуляц|circulation/),
-      dhw:this._dailyOverviewModel(items).metrics[1].item,
+      dhw:this._dailyOverviewModel(items).dhw.item,
     };
   };
   const signalValue=item=>missing(item?.state)?'Нет данных':['on','heating','active','running'].includes(item.state.state)?'Включено':['off','idle','standby'].includes(item.state.state)?'Выключено':'Состояние неизвестно';
@@ -339,8 +341,8 @@
     return (embedded?'<h3 class="bs-equipment-title">Оборудование</h3>':title('Оборудование'))+'<div class="ht-equipment-cards">'+main+reserve+'<div class="ht-grid">'+circuits+'</div>'+water+'</div>'+scheme;
   };
   p._htHistoryData=function(items){
-    const days=this.__htPeriod===7?7:1, m=this._htEquipmentModel(items), {floors,metrics}=this._dailyOverviewModel(items);
-    const ids=[...new Set([...floors.map(floor=>floor.item),metrics[0].item,m.dhw,m.radiators,m.floor].filter(Boolean).map(i=>i.entry.entity_id))];
+    const days=this.__htPeriod===7?7:1, m=this._htEquipmentModel(items), {floors,outdoor}=this._dailyOverviewModel(items);
+    const ids=[...new Set([...floors.map(floor=>floor.item),outdoor.item,m.dhw,m.radiators,m.floor].filter(Boolean).map(i=>i.entry.entity_id))];
     const key=days+':'+ids.join(',');
     const current=this.__htHistory;
     if(current?.key!==key || this.__htHistoryDirty){
@@ -375,12 +377,12 @@
   };
   p._htHistory=function(items){
     const selected=['floor1','floor2','dhw','outside'].includes(this.__htMetric)?this.__htMetric:'floor1',days=this.__htPeriod===7?7:1;
-    const button=(key,name,attr,on)=>`<button type="button" ${attr}="${key}" aria-pressed="${on}">${name}</button>`;
+    const button=(key,name,attr,on)=>`<button type="button" class="zont-button" ${attr}="${key}" aria-pressed="${on}">${name}</button>`;
     const controls=`<div class="ht-filters"><div class="ht-pills">${[['floor1','1 этаж'],['floor2','2 этаж'],['outside','На улице'],['dhw','ГВС']].map(([key,name])=>button(key,name,'data-ht-metric',selected===key)).join('')}</div><div class="ht-pills">${button(1,'24 ч','data-ht-period',days===1)}${button(7,'7 дн','data-ht-period',days===7)}</div></div>`;
-    const history=this._htHistoryData(items),m=this._htEquipmentModel(items),{floors,metrics}=this._dailyOverviewModel(items);
+    const history=this._htHistoryData(items),m=this._htEquipmentModel(items),{floors,outdoor}=this._dailyOverviewModel(items);
     if(history.loading && !history.data.length)return title('История')+controls+warning('Загружаю историю…');
     if(history.error && !history.data.length)return title('История')+controls+warning('История недоступна: '+history.error);
-    const item={floor1:floors[0].item,floor2:floors[1].item,outside:metrics[0].item,dhw:m.dhw}[selected];
+    const item={floor1:floors[0].item,floor2:floors[1].item,outside:outdoor.item,dhw:m.dhw}[selected];
     const series=id=>history.data.find(s=>s[0]?.entity_id===id)||[];
     const name={floor1:floors[0].note,floor2:floors[1].note,outside:'Уличный датчик',dhw:'Горячая вода'}[selected];
     return title('История')+controls+`<div class="ht-history-body"><div class="ht-card ht-pad"><div class="ht-head"><span>${name}</span><span>${value(item)}</span></div>${this._htChart(series(item?.entry.entity_id),history,item?.state?.attributes?.unit_of_measurement||'°C')}</div><div class="ht-history-activity"><h3>Активность контуров</h3><div class="ht-card ht-pad">`+
@@ -393,7 +395,7 @@
     if(active.id==='statistics'||active.id==='history'){
       const sections=[['statistics','Сводка'],['history','История']];
       const buttons=sections.map(([id,label])=>
-        `<button type="button" data-ht-section="${id}" aria-pressed="${active.id===id}">${label}</button>`).join('');
+        `<button type="button" class="zont-button" data-ht-section="${id}" aria-pressed="${active.id===id}">${label}</button>`).join('');
       html=`<div class="ht-pills ht-section-choice" role="group" aria-label="Раздел статистики">${buttons}</div>`+
         (active.id==='statistics'?this._htStatistics(items):this._htHistory(items));
     }else if(active.id==='settings'){

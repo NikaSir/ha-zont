@@ -15,8 +15,7 @@
   };
   const daysOf = panel => [1, 7, 30].includes(panel.__bsDays) ? panel.__bsDays : 1;
   const styles = `<style>
-    .bs-controls{margin-top:12px}.bs-controls button{border-radius:9px;cursor:pointer}
-    .bs-controls button:focus-visible{outline:2px solid var(--primary-color);outline-offset:-2px}
+    .bs-controls{margin-top:12px}
     .bs-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:17px 0 10px}
     .bs-head strong{font-size:17px}.bs-live{font-size:12px;text-align:right;color:var(--secondary-text-color)}
     .bs-note{border-radius:13px;padding:12px 14px;margin:10px 0;background:var(--secondary-background-color);font-size:13px;line-height:1.55;overflow-wrap:anywhere}
@@ -150,7 +149,7 @@
     const state = this._boilerStatisticsData(), data = state.data || state.contextData;
     const boilers = this._boilerIndicators?.(items);
     const indicator = boilers?.[selected];
-    const button = (attribute, key, label, active) => `<button type="button" ${attribute}="${key}" aria-pressed="${active}">${label}</button>`;
+    const button = (attribute, key, label, active) => `<button type="button" class="zont-button" ${attribute}="${key}" aria-pressed="${active}">${label}</button>`;
     const controls = '<div class="ht-filters"><div class="ht-pills bs-controls" aria-label="Котёл">' +
       button('data-bs-boiler','main','Основной',selected==='main') + button('data-bs-boiler','reserve','Резервный',selected==='reserve') + '</div>' +
       '<div class="ht-pills bs-controls" aria-label="Период">' + [[1,'24 часа'],[7,'7 дней'],[30,'30 дней']].map(([key,label]) =>
