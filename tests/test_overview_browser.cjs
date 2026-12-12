@@ -28,12 +28,18 @@ async function assertOverviewLayout(overview, hostWidth, expectStacked) {
   overview.locator('.overview-contours-panel'),overview.locator('.overview-heating-panel'),
  ].map(panel=>panel.boundingBox()));
  assert.ok([readings,chart,boilers,system,contours,heating].every(Boolean));
- const cards=telemetry.locator('.overview-label');
- assert.deepEqual(await cards.allTextContents(),['На улице','1 этаж','2 этаж','ГВС']);
+ assert.deepEqual(await telemetry.locator('.overview-label').allTextContents(),['1 этаж','2 этаж','На улице','ГВС']);
+ const cards=await telemetry.locator(':scope > *').all();
+ const cardBoxes=await Promise.all(cards.map(card=>card.boundingBox()));
+ assert.ok(cardBoxes.every(Boolean));
  assert.ok(contours.y>=readings.y+readings.height-1 && boilers.y>=Math.max(contours.y+contours.height,heating.y+heating.height)-1);
  const [main,reserve]=await Promise.all(
   (await equipmentPanel.locator('.overview-equipment-item').all()).map(item=>item.boundingBox()));
  if(expectStacked) {
+  const [floor1,floor2,outdoor,dhw]=cardBoxes;
+  assert.ok(floor1.x<floor2.x && Math.abs(floor1.y-floor2.y)<2);
+  assert.ok(outdoor.x<dhw.x && Math.abs(outdoor.y-dhw.y)<2);
+  assert.ok(outdoor.y>=floor1.y+floor1.height-1 && Math.abs(outdoor.x-floor1.x)<2 && Math.abs(dhw.x-floor2.x)<2);
   assert.ok(main.x<reserve.x && Math.abs(main.y-reserve.y)<2);
   assert.ok(chart.y>=boilers.y+boilers.height-1 && system.y>=chart.y+chart.height-1);
   assert.ok(Math.abs(chart.width-readings.width)<2 && heating.y>=contours.y+contours.height-1);
@@ -46,7 +52,6 @@ async function assertOverviewLayout(overview, hostWidth, expectStacked) {
   const [supply,pressure]=await Promise.all(
    (await overview.locator('.overview-system-readings .overview-side-row').all()).map(item=>item.boundingBox()));
   assert.ok(Math.abs(main.y-supply.y)<2 && Math.abs(reserve.y-pressure.y)<2);
-  const cardBoxes=await Promise.all((await cards.all()).map(card=>card.boundingBox()));
   assert.ok(cardBoxes.every((card,i)=>Math.abs(card.y-cardBoxes[0].y)<2 && (!i||card.x>cardBoxes[i-1].x)));
  }
  const svg=chartPanel.locator('.overview-temperature-chart');
@@ -97,7 +102,7 @@ async function assertNavigationPlacement(panel, preference, layout) {
  `navigation is ${above?'above':'below'} the work area in ${preference}/${layout}`);
  const overview=panel.locator('.zont-work-view[data-view="overview"]:not([hidden])');
  const brand=panel.locator('#zont-title .zont-desktop-brand');
- const overviewTitle=overview.getByRole('heading',{level:1,name:wideHeader?'Отопление':'Котельная',exact:true});
+ const overviewTitle=overview.getByRole('heading',{level:1,name:wideHeader?'Отопление':'Контроллер ZONT',exact:true});
  await overviewTitle.waitFor();
  if(wideHeader){
   await brand.waitFor();
@@ -118,7 +123,7 @@ async function assertNavigationPlacement(panel, preference, layout) {
    'every desktop tab label fits without truncation');
   await assertFits(header,'wide header');
   const subtitle=overview.locator('.overview-desktop-subtitle');
-  assert.equal((await subtitle.innerText()).trim(),'Котельная · ZONT');
+  assert.equal((await subtitle.innerText()).trim(),'Контроллер ZONT · H2000+ PRO');
   const [titleBox,subtitleBox,cards]=await Promise.all([overviewTitle,subtitle,overview.locator('.overview-kpis')]
    .map(item=>item.boundingBox()));
   assert.ok(titleBox && subtitleBox && cards && Math.abs(titleBox.x-subtitleBox.x)<=2 &&
@@ -130,6 +135,7 @@ async function assertNavigationPlacement(panel, preference, layout) {
    'the desktop heading is visibly larger than its subtitle');
  }else{
   assert.equal(await brand.isVisible(),false,'compact header retains the centered ZONT title');
+  assert.equal(await overview.locator('.overview-compact-subtitle').innerText(),'H2000+ PRO');
  }
 }
 
@@ -244,7 +250,7 @@ async function mountOverviewFixture(page,width,light) {
   const light=width===320 || width===430;
   await mountOverviewFixture(page,width,light);
   await page.locator('zont-local-panel .overview-metric').first().waitFor();
-  await page.locator('zont-local-panel .overview-lamps .current').waitFor();
+  await page.locator('zont-local-panel .overview-lamps:visible .current').waitFor();
   const title=page.locator('zont-local-panel #zont-title');
   await page.emulateMedia({colorScheme:light?'dark':'light'});
   await page.evaluate(darkMode=>{
@@ -254,6 +260,11 @@ async function mountOverviewFixture(page,width,light) {
   },!light);
   const expectedVersion=`UI v${uiVersion} / 1.9.11-beta007`;
   await title.getByText(expectedVersion,{exact:true}).waitFor({state:'attached',timeout:3000});
+  const warmTitlePalette={background:'rgb(244, 241, 238)',border:'rgb(216, 211, 205)'};
+  const titlePalette=()=>title.evaluate(button=>{
+   const style=getComputedStyle(button);
+   return {background:style.backgroundColor,border:style.borderTopColor};
+  });
   const heading=await title.evaluate(el=>{
    const rail=el.parentElement.getBoundingClientRect(), box=el.getBoundingClientRect();
    const version=el.querySelector('small'), style=getComputedStyle(version);
@@ -272,6 +283,8 @@ async function mountOverviewFixture(page,width,light) {
    assert.ok(heading.center<1&&heading.overflow<=1);
    assert.equal(heading.wrap,'nowrap');
    assert.equal(heading.weight,'700');
+   if(light)assert.deepEqual(await titlePalette(),warmTitlePalette);
+   else assert.notEqual((await titlePalette()).background,warmTitlePalette.background);
   }else{
    assert.ok((await title.getAttribute('title')).includes(expectedVersion),'desktop title retains the full version in its tooltip');
    assert.ok((await title.getAttribute('aria-describedby')).split(/\s+/).includes('zont-versions'),
@@ -292,6 +305,8 @@ async function mountOverviewFixture(page,width,light) {
      getComputedStyle(button.querySelector('ha-icon')).color===(mode?'rgb(255, 255, 255)':'rgb(0, 0, 0)'),
     {button:before,mode:darkMode});
     assert.ok(await refresh.evaluate((button,old)=>button===old,before));
+    if(darkMode)assert.notEqual((await titlePalette()).background,warmTitlePalette.background);
+    else assert.deepEqual(await titlePalette(),warmTitlePalette);
    }
    await before.dispose();
   }
@@ -312,9 +327,29 @@ async function mountOverviewFixture(page,width,light) {
   }),'heading and view toggles do not overlap');
   await assertNavigationPlacement(panel,'auto',width>=900?'desktop':'phone');
   const journalLabel=width>=900?'Открыть журнал':'Журнал';
-  assert.ok(await overview.getByRole('button',{name:journalLabel,exact:true}).isVisible());
+  const journal=overview.getByRole('button',{name:journalLabel,exact:true});
+  assert.ok(await journal.isVisible());
+  assert.equal(await journal.evaluate(button=>getComputedStyle(button).backgroundColor),'rgb(245, 196, 67)');
+  const buttonShape=locator=>locator.evaluate(button=>({
+   radius:getComputedStyle(button).borderRadius,height:button.getBoundingClientRect().height,
+  }));
+  const overviewButtonShape=await buttonShape(modeButton('phone'));
+  const journalShape=await buttonShape(journal);
+  assert.ok(overviewButtonShape.height>=44 && journalShape.height>=44);
+  assert.equal(journalShape.radius,overviewButtonShape.radius);
+  const thumbnail=overview.locator('.overview-boiler-thumb');
+  if(width<900){
+   assert.equal(await thumbnail.getAttribute('aria-label'),'Основной котёл Vaillant ecoCOMPACT VSC 266/4-5 150');
+   assert.match(await thumbnail.evaluate(el=>getComputedStyle(el).backgroundImage),/\/vaillant-ecocompact-vsc-266-4-5-150\.webp\?v=/);
+   const [thumb,action,phone,desktop]=await Promise.all([thumbnail,journal,modeButton('phone'),modeButton('desktop')].map(node=>node.boundingBox()));
+   assert.ok(thumb && Math.abs(thumb.width-thumb.height)<1 && thumb.x+thumb.width<=action.x);
+   assert.ok(action.y+action.height<=phone.y+1 && phone.y===desktop.y && phone.x<desktop.x);
+   if(width===430)assert.ok(Math.abs(thumb.y-action.y)<=1 && Math.abs(thumb.y+thumb.height-phone.y-phone.height)<=1);
+   assert.equal(await overview.locator('.overview-lamps').isVisible(),false);
+  }else assert.equal(await thumbnail.isVisible(),false);
   const primaryCards=overview.locator('.overview-kpis > *, .overview-system-readings .overview-side-row');
-  for(const [label,reading] of [['1 этаж','23,2'],['На улице','4,5'],['Подача','46,3']]){
+  assert.equal(await overview.locator('.overview-kpis button[data-climate-room] ha-icon[icon="mdi:home-thermometer-outline"]').count(),2);
+  for(const [label,reading] of [['1 этаж','23,2'],['2 этаж','22,6'],['На улице','4,5'],['ГВС','45'],['Подача','46,3']]){
    const card=primaryCards.filter({has:page.getByText(label,{exact:true})});
    assert.match(await card.innerText(),new RegExp(reading+'\\s*°C'),label+' uses the live fixture sensor');
   }
@@ -448,7 +483,7 @@ async function mountOverviewFixture(page,width,light) {
    assert.equal(tone,expectedTone);
    assert.ok(contrast>=4.5,`${equipmentStatus} on ${light?'light':'dark'} theme: ${contrast.toFixed(2)}:1`);
   }
-  const lamps=overview.locator('.overview-lamps');
+  const lamps=panel.locator('.overview-lamps:visible');
   const connection=lamps.getByRole('img',{name:/^Связь/});
   const freshness=lamps.getByRole('img',{name:/^Свежесть/});
   assert.equal(await indicatorColor(connection),'rgb(67, 160, 71)');
@@ -510,7 +545,7 @@ async function mountOverviewFixture(page,width,light) {
   assert.ok(await threshold.evaluate(details=>details.open),'the threshold stays open after rendering');
   await threshold.locator('summary').press('Enter');
   assert.equal(await overview.getByText('В доме',{exact:true}).count(),0);
-  assert.equal(await overview.getByText('Бойлер ГВС',{exact:true}).count(),0);
+  assert.equal(await overview.locator('.overview-contours-panel').getByText(/ГВС/).count(),0);
   assert.equal(await viewMode.innerText(),'');
   assert.ok(await viewMode.evaluate(group=>group.previousElementSibling.matches('[data-overview-history]')));
   await page.evaluate(()=>{
@@ -521,7 +556,14 @@ async function mountOverviewFixture(page,width,light) {
   await outlet.click();
   await outlet.press('Enter');
   assert.deepEqual(await page.evaluate(()=>window.outletTargets),['switch.socket_wf4','switch.socket_wf4']);
-  const overviewDiagnostics=page.locator('zont-local-panel details[data-detail="zont-diagnostics"] > summary');
+  const diagnosticsDetails=overview.locator('details[data-detail="zont-diagnostics"]');
+  const [diagnosticsBox,boardBox]=await Promise.all([
+   diagnosticsDetails.boundingBox(),overview.locator('.overview-board').boundingBox(),
+  ]);
+  assert.ok(diagnosticsBox && boardBox && diagnosticsBox.y>=boardBox.y+boardBox.height-1);
+  assert.ok(Math.abs(diagnosticsBox.x-boardBox.x)<=1 && Math.abs(diagnosticsBox.width-boardBox.width)<=1);
+  assert.ok(await diagnosticsDetails.evaluate(details=>!details.open && details===details.parentElement.lastElementChild));
+  const overviewDiagnostics=diagnosticsDetails.locator('summary');
   const collapsedLayout=await overviewDiagnostics.evaluate(summary=>{
    const bounds=summary.getBoundingClientRect();
    const card=summary.closest('.overview-panel');
@@ -531,9 +573,9 @@ async function mountOverviewFixture(page,width,light) {
   });
   assert.ok(collapsedLayout.height>=44,'collapsed diagnostics keeps its touch target');
   assert.ok(collapsedLayout.bottomGap<=1,'collapsed diagnostics leaves no extra bottom space: '+JSON.stringify(collapsedLayout));
-  await overviewDiagnostics.click();
+  await overviewDiagnostics.press('Enter');
   await page.evaluate(()=>window.testPanel._render());
-  assert.ok(await page.locator('zont-local-panel details[data-detail="zont-diagnostics"]').evaluate(el=>el.open));
+  assert.ok(await diagnosticsDetails.evaluate(el=>el.open));
   if(width===390){
    const refresh=page.locator('zont-local-panel #zont-refresh');
    await page.evaluate(()=>{
@@ -666,6 +708,9 @@ async function mountOverviewFixture(page,width,light) {
     const choice=view.getByRole('group',{name:'Вид панели'});
     const auto=choice.getByRole('button',{name:'Авто',exact:true});
     const phone=choice.getByRole('button',{name:'Телефон',exact:true});
+    const phoneShape=await buttonShape(phone);
+    assert.ok(phoneShape.height>=44);
+    assert.equal(phoneShape.radius,overviewButtonShape.radius);
     await auto.and(choice.locator('[aria-pressed="true"]')).waitFor();
     await phone.click();
     await phone.and(choice.locator('[aria-pressed="true"]')).waitFor();
@@ -676,6 +721,9 @@ async function mountOverviewFixture(page,width,light) {
    }
    if(tab==='history'){
     const history=view.locator('[data-ht-section="history"]');
+    const historyShape=await buttonShape(history);
+    assert.ok(historyShape.height>=44);
+    assert.equal(historyShape.radius,overviewButtonShape.radius);
     assert.equal(await history.getAttribute('aria-pressed'),'true');
     assert.ok(await history.evaluate(button=>button.getRootNode().activeElement===button),'keyboard focus follows the history section');
     await view.locator('[data-ht-section="statistics"]').click();

@@ -494,10 +494,11 @@
 // The generic renderer is embedded above; no runtime import chain is required.
 
 const ELEMENT_NAME = "zont-local-panel";
-const UI_VERSION = "0.12.0-beta010";
-const ASSET_VERSION = "0.12.0-beta010";
+const UI_VERSION = "0.12.0-beta015";
+const ASSET_VERSION = "0.12.0-beta015";
 const ASSET_ROOT = "/zont_local_panel/assets";
 const BOILER_CASING_IMAGE = `${ASSET_ROOT}/zont-boiler-casing-v0812.webp?v=${ASSET_VERSION}`;
+const MAIN_BOILER_THUMBNAIL = `${ASSET_ROOT}/vaillant-ecocompact-vsc-266-4-5-150.webp?v=${ASSET_VERSION}`;
 const DHW_SHELL_IMAGE = `${ASSET_ROOT}/zont-dhw-shell-v0812.webp?v=${ASSET_VERSION}`;
 const STALE_AFTER_MS = 15 * 60 * 1000;
 const clearErrorStates = new Set([
@@ -1451,6 +1452,35 @@ function installV095() {
     const style = document.createElement("style");
     style.dataset.nikasShellV22 = "true";
     style.textContent = `${nikasShellV2Styles()}
+      .nikas-shell{--zont-button-radius:8px;--zont-button-accent:#f5c443}
+      .zont-button{
+        display:inline-flex;align-items:center;justify-content:center;gap:6px;min-block-size:44px;
+        padding:6px 12px;border:1px solid var(--divider-color,#d1d5db);border-radius:var(--zont-button-radius);
+        background:var(--card-background-color,#fff);color:var(--primary-text-color,#20262e);
+        font-family:inherit;font-size:13px;font-weight:600;line-height:1.2;cursor:pointer;
+      }
+      .zont-button--icon{inline-size:44px;padding:0}
+      .zont-button ha-icon{--mdc-icon-size:20px;flex-shrink:0}
+      .zont-button:is([aria-pressed="true"],[aria-current="page"]){
+        border-color:currentColor;
+        background:color-mix(in srgb,var(--zont-button-accent) 24%,var(--card-background-color,#fff));
+      }
+      .zont-button--primary{background:var(--zont-button-accent);border-color:var(--zont-button-accent);color:#231802;font-weight:700}
+      .nikas-shell :is(button,summary):focus-visible{outline:2px solid var(--primary-color,#3278bf);outline-offset:2px}
+      .nikas-shell .nikas-shell__tab:focus-visible{outline-offset:-3px}
+      .nikas-shell .nikas-shell__tab.zont-button{gap:1px;flex-direction:column;padding:2px 3px 4px}
+      .nikas-shell .nikas-shell__tab.zont-button[aria-current="page"]{color:var(--primary-text-color,#20262e);cursor:default}
+      .nikas-shell .nikas-shell__side-action{border-radius:var(--zont-button-radius)}
+      .nikas-shell[data-nikas-color-mode="light"]{--zont-warm-surface:#f4f1ee;--zont-warm-edge:#d8d3cd}
+      .nikas-shell[data-zont-header="compact"][data-nikas-color-mode="light"] .nikas-shell__title{
+        background:var(--zont-warm-surface);border-color:var(--zont-warm-edge);
+      }
+      .zont-compact-title-row{display:flex;align-items:center;justify-content:center;gap:7px;min-inline-size:0}
+      .zont-compact-title-row .overview-lamps:empty{display:none}
+      .zont-compact-title-row .overview-lamps{gap:4px}
+      .zont-compact-title-row .overview-lamp ha-icon{--mdc-icon-size:18px}
+      .zont-title-status{position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%)}
+      .overview-boiler-thumb{background-image:url("${MAIN_BOILER_THUMBNAIL}")}
       .zont-stage{position:relative;display:block;will-change:transform}
       .zont-viewport.zoomed .zont-stage{position:absolute;inset-block-start:0;inset-inline:0;margin-inline:auto}
       .zont-work-view{inline-size:min(100%,980px);min-block-size:100%;margin:0 auto}
@@ -1481,7 +1511,7 @@ function installV095() {
       .nikas-shell[data-zont-header="wide"] .nikas-shell__title:active{
         background:color-mix(in srgb,var(--primary-color,#03a9d9) 12%,transparent);
       }
-      .nikas-shell[data-zont-header="wide"] .zont-compact-title{display:none}
+      .nikas-shell[data-zont-header="wide"] .zont-compact-title-row{display:none}
       .nikas-shell[data-zont-header="wide"] #zont-versions{
         position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%);pointer-events:none;
       }
@@ -1496,17 +1526,11 @@ function installV095() {
         grid-area:auto;align-self:stretch;align-items:center;padding:0 0 0 10px;
         border:0;border-inline-start:1px solid var(--divider-color,#dfe3e8);background:transparent;
       }
-      .nikas-shell[data-zont-header="wide"] .nikas-shell__tab{
-        position:relative;flex-direction:row;gap:6px;padding:3px 4px;block-size:48px;border-radius:8px;
+      .nikas-shell[data-zont-header="wide"] .nikas-shell__tab.zont-button{
+        flex-direction:row;gap:6px;padding:3px 4px;block-size:44px;
       }
       .nikas-shell[data-zont-header="wide"] .nikas-shell__tab ha-icon{--mdc-icon-size:22px;flex:0 0 22px}
       .nikas-shell[data-zont-header="wide"] .nikas-shell__tab small{flex:0 1 auto;font-size:clamp(12px,1.3cqi,13px)}
-      .nikas-shell[data-zont-header="wide"] .nikas-shell__tab.active{
-        color:var(--primary-text-color,#20262e);background:color-mix(in srgb,#ffca28 15%,var(--card-background-color,#fff));
-      }
-      .nikas-shell[data-zont-header="wide"] .nikas-shell__tab.active::after{
-        content:"";position:absolute;inset:auto 10px 0;block-size:3px;border-radius:3px;background:currentColor;
-      }
       .zont-scale-status{position:absolute;z-index:90;inset-inline-start:50%;inset-block-end:calc(76px + env(safe-area-inset-bottom,0px));transform:translate(-50%,10px);opacity:0;pointer-events:none;padding:9px 14px;border-radius:999px;background:rgba(20,27,34,.88);color:#fff;font-size:13px;font-weight:720;white-space:nowrap;transition:opacity .14s ease,transform .14s ease}
       .nikas-shell[data-zont-layout="desktop"] .zont-scale-status{inset-block-end:calc(12px + env(safe-area-inset-bottom,0px))}
       .zont-scale-status.visible{opacity:1;transform:translate(-50%,0)}
@@ -1561,8 +1585,10 @@ function installV095() {
     shell.innerHTML = `
       <header class="nikas-shell__header">
         <button id="zont-menu" class="nikas-shell__side-action" type="button" aria-label="Открыть меню Home Assistant"><ha-icon icon="mdi:menu"></ha-icon></button>
-        <button id="zont-title" class="nikas-shell__title" type="button" aria-label="Вернуться в исходную базовую панель NikaS" aria-describedby="zont-versions">
-          <strong class="zont-compact-title">Отопление</strong><span class="zont-desktop-brand"><ha-icon icon="mdi:home-outline" aria-hidden="true"></ha-icon>Home Assistant NikaS</span><small id="zont-versions">UI v${UI_VERSION} / —</small>
+        <button id="zont-title" class="nikas-shell__title" type="button" aria-label="Вернуться в исходную базовую панель NikaS" aria-describedby="zont-versions zont-title-status">
+          <span class="zont-compact-title-row"><strong class="zont-compact-title">Отопление</strong><span class="overview-lamps"></span></span>
+          <span class="zont-desktop-brand"><ha-icon icon="mdi:home-outline" aria-hidden="true"></ha-icon>Home Assistant NikaS</span><small id="zont-versions">UI v${UI_VERSION} / —</small>
+          <span id="zont-title-status" class="zont-title-status"></span>
         </button>
         <button id="zont-refresh" class="nikas-shell__side-action nikas-shell__side-action--right nikas-shell__side-action--refresh" type="button" aria-label="Обновить"><ha-icon icon="mdi:refresh" aria-hidden="true"></ha-icon></button>
         <span class="zont-refresh-status" role="status" aria-live="polite" aria-atomic="true"></span>
@@ -1623,11 +1649,12 @@ function installV095() {
     const navButtons = [];
     for (const tab of this._tabs()) {
       const button = document.createElement("button");
-      button.className = "nikas-shell__tab";
+      button.className = "nikas-shell__tab zont-button";
       button.type = "button";
       button.dataset.tab = tab.id;
       const icon = document.createElement("ha-icon");
       icon.setAttribute("icon", tab.icon || "mdi:view-dashboard-outline");
+      icon.setAttribute("aria-hidden", "true");
       const label = document.createElement("small");
       label.textContent = tab.label || tab.id;
       button.append(icon, label);
@@ -1654,6 +1681,8 @@ function installV095() {
       stage,
       refresh,
       titleButton,
+      titleLamps: titleButton.querySelector(".overview-lamps"),
+      titleStatus: titleButton.querySelector("#zont-title-status"),
       versionCaption: shell.querySelector("#zont-versions"),
       refreshStatus: shell.querySelector(".zont-refresh-status"),
       navButtons,
@@ -1694,6 +1723,7 @@ function installV095() {
     if (shell.titleButton.title !== versions) shell.titleButton.title = versions;
     const darkMode = this._hass?.themes?.darkMode ?? window.matchMedia("(prefers-color-scheme: dark)").matches;
     const colorMode = darkMode ? "dark" : "light";
+    if (shell.shell.dataset.nikasColorMode !== colorMode) shell.shell.dataset.nikasColorMode = colorMode;
     if (shell.refresh.dataset.nikasColorMode !== colorMode) shell.refresh.dataset.nikasColorMode = colorMode;
     const active = this._activeTab();
     if (!active) return;
@@ -1708,6 +1738,11 @@ function installV095() {
       shell.views.set(active.id, view);
     }
     this._patchViewV095(view, this._content(active, items));
+    const overviewLamps = view.querySelector(".overview-lamps");
+    if (overviewLamps) morph(shell.titleLamps, overviewLamps);
+    else if (shell.titleLamps.hasChildNodes()) shell.titleLamps.replaceChildren();
+    const titleStatus = Array.from(shell.titleLamps.children, lamp => lamp.getAttribute("aria-label")).join(". ");
+    if (shell.titleStatus.textContent !== titleStatus) shell.titleStatus.textContent = titleStatus;
     const changed = shell.active !== active.id;
     for (const [id, cached] of shell.views) {
       cached.hidden = id !== active.id;

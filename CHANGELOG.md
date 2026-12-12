@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.12.0-beta015
+
+- Identify the ZONT H2000+ PRO in the Overview header and use house thermometer icons for both floor temperatures.
+- Frontend cache build b057.
+
+## 0.12.0-beta014
+
+- Show the Vaillant ecoCOMPACT VSC 266/4-5 150 in the mobile Overview using the [Vaillant catalog photo](https://search.vaillant.ua/downloads/catalog/vaillant-catalog-2026-3158818.pdf#page=44).
+- Frontend cache build b056.
+
+## 0.12.0-beta013
+
+- Show ZONT connection and freshness next to the compact title.
+- Align the boiler thumbnail with the journal and view buttons on the mobile Overview.
+- Frontend cache build b055.
+
+## 0.12.0-beta012
+
+- Use a warm-gray compact title button in the light theme.
+- Show first-floor, second-floor, outdoor and DHW temperatures in that order on the Overview.
+- Frontend cache build b054.
+
+## 0.12.0-beta011
+
+- Show outdoor and floor temperatures on the Overview and omit the DHW temperature and circuit row.
+- Use consistent styling for navigation, display mode and statistics buttons.
+- Place the collapsible ZONT diagnostics in a full-width card at the end of the Overview.
+- Frontend cache build b053.
+
 ## 0.12.0-beta010
 
 - Distinguish confirmed flame, verified flame off, ZONT circuit activity and missing telemetry for each boiler. Keep the compact Overview layout from beta009.

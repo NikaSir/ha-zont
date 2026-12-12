@@ -65,7 +65,9 @@ fixture.push(measured('sensor.zont_child2','Детская 2 (t°)','22.6'));
 const model=p._dailyOverviewModel(fixture);
 assert.deepEqual(Array.from(model.floors,m=>m.label),['1 этаж','2 этаж']);
 assert.deepEqual(Array.from(model.floors,m=>m.value),[23.2,22.6]);
-assert.deepEqual(Array.from(model.metrics,m=>m.value),[4.5,45,1.9]);
+assert.equal(model.outdoor.value,4.5);
+assert.equal(model.dhw.value,45);
+assert.equal(model.pressure.value,1.9);
 assert.deepEqual(Array.from(p._dailyOverviewModel([...fixture].reverse()).floors,m=>m.value),[23.2,22.6]);
 assert.equal(p._dailyOverviewModel([...fixture,measured('sensor.room2','Гостиная','24')]).floors[0].value,null);
 assert.equal(p._dailyOverviewModel(fixture.filter(i=>i.entry.entity_id!=='sensor.zont_child2')).floors[1].value,null);
@@ -82,8 +84,15 @@ fixture.push(
 const overview=p._dailyOverview([...fixture,signal],[]);
 assert.match(p._dailyOverview([...fixture,signal],[{missing:false,uncertain:false,sourceWarning:true}]), /Есть замечания · Зон для проверки: 1/);
 assert.match(overview,/<h2>Контуры<\/h2>/);
-assert.match(overview,/Нет сигнала нагрева/);
+const unavailableDhw=fixture.map(item=>item.entry.entity_id==='sensor.water'
+ ? {...item,state:{...item.state,state:'unavailable'}} : item);
+unavailableDhw.push(measured('binary_sensor.dhw_heating','ГВС нагрев','on',''));
+const overviewWithoutDhwReading=p._dailyOverview([...unavailableDhw,signal],[]);
+assert.match(overviewWithoutDhwReading,/overview-lamp unknown[^>]*aria-label="Свежесть · Нет данных о свежести"/);
+assert.match(overviewWithoutDhwReading,/Нет показаний: 1/);
+assert.match(overviewWithoutDhwReading,/ГВС<\/span><span class="overview-value is-missing">Нет данных<\/span>/);
 const nodeRow = (html, name) => html.split('<div class="overview-node ').find(row => row.includes(`<strong>${name}</strong>`) || row.includes(`>${name}</button></strong>`)) || '';
+assert.equal(nodeRow(overviewWithoutDhwReading,'ГВС'),'','DHW still has no circuit row when it is heating');
 for(const [name,tone,status,pump] of [
  ['Тёплый пол','is-on','Включено','Насос · Включён по данным ZONT'],
  ['Радиаторы','is-off','Выключено','Насос · Выключен по данным ZONT'],
@@ -100,7 +109,7 @@ radiatorFault.state.attributes.device_class='problem';
 assert.equal(p._dailyOverviewModel([radiatorFault]).nodes.length,0,'a pump fault does not indicate operation');
 assert.ok(nodeRow(p._dailyOverview([...fixture,signal,radiatorFault],[]),'Радиаторы').startsWith('is-off'),'a fault does not obscure the circuit signal');
 assert.equal((overview.match(/class="overview-metric"/g)||[]).length,2);
-assert.doesNotMatch(overview,/В доме|Бойлер ГВС/);
+assert.doesNotMatch(overview,/В доме|<strong>ГВС<\/strong>/);
 assert.equal((overview.match(/icon="mdi:help-circle-outline"/g)||[]).length,2);
 assert.equal((overview.match(/data-climate-room=/g)||[]).length,2);
 assert.match(overview,/overview-lamp online[^>]*aria-label="Связь · ZONT на связи"[^]*?<ha-icon icon="mdi:cloud"/);
@@ -244,8 +253,8 @@ assert.equal(p._dailyTemperatureChart([sample('unknown',-1000)],'sensor.temperat
    calls.push([method,path]);
    return {last_reported:new Date().toISOString()};
  }};
- const {floors,metrics}=panel._dailyOverviewModel(items);
- const readings=[...floors,...metrics];
+ const {floors,outdoor,dhw,pressure}=panel._dailyOverviewModel(items);
+ const readings=[...floors,outdoor,dhw,pressure];
  assert.match(panel._overviewStatus(items,readings).lamps,unknownFreshness);
  panel._overviewStatus(items,readings);
  await new Promise(resolve=>setTimeout(resolve,0));
