@@ -1,5 +1,5 @@
 // GENERATED FILE. DO NOT EDIT DIRECTLY.
-// ZONT autonomous UI 0.12.0-beta015 production bundle.
+// ZONT autonomous UI 0.12.0-beta016 production bundle.
 // One active shell: zont-local-panel / NikaS shell kit v2.1.
 
 // BEGIN custom_components/zont_local/frontend/nikas-specialized-shell.js
@@ -815,8 +815,8 @@ function navigateNikasShell(path, { captureSource = false } = {}) {
 // The generic renderer is embedded above; no runtime import chain is required.
 
 const ELEMENT_NAME = "zont-local-panel";
-const UI_VERSION = "0.12.0-beta015";
-const ASSET_VERSION = "0.12.0-beta015";
+const UI_VERSION = "0.12.0-beta016";
+const ASSET_VERSION = "0.12.0-beta016";
 const ASSET_ROOT = "/zont_local_panel/assets";
 const BOILER_CASING_IMAGE = `${ASSET_ROOT}/zont-boiler-casing-v0812.webp?v=${ASSET_VERSION}`;
 const MAIN_BOILER_THUMBNAIL = `${ASSET_ROOT}/vaillant-ecocompact-vsc-266-4-5-150.webp?v=${ASSET_VERSION}`;
@@ -2469,7 +2469,6 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
     .overview-equipment-item strong{display:flex;align-items:center;gap:5px;font-size:13px;font-weight:550}
     .overview-equipment-item ha-icon{--mdc-icon-size:18px;color:var(--overview-muted)}
     .overview-equipment-item.is-flame ha-icon{color:var(--warning-color,#ec7b2f)}
-    .overview-equipment-item.is-circuit-active ha-icon{color:var(--primary-color,#1976a4)}
     .overview-equipment-status{font-size:12px;color:var(--overview-muted);overflow-wrap:anywhere}
     .overview-outlet-controls{display:flex;flex-wrap:wrap;align-items:center;column-gap:4px;min-width:0}
     .daily .overview-outlet-details{margin:0}
@@ -2674,9 +2673,9 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
         ? {entityId:flameSources[0].entry.entity_id, state:null, reason:'Источники относятся к разным контроллерам'}
         : read(flameSources);
       const circuit = read(circuitSources);
-      const indicator = flame.state === 'on' ? {label:'Пламя есть', icon:'mdi:fire', tone:'is-flame'}
+      const indicator = flame.state === 'on' ? {label:'Пламя есть', icon:'mdi:fire'}
         : flame.state === 'off' ? {label:'Пламени нет', icon:'mdi:fire-off'}
-        : circuit.state === 'on' ? {label:'Контур активен', icon:'mdi:heating-coil', tone:'is-circuit-active'}
+        : circuit.state === 'on' ? {label:'Контур активен', icon:'mdi:heating-coil'}
         : circuit.state === 'off' ? {label:'Контур неактивен', icon:'mdi:heating-coil'}
         : {label:'Нет данных', icon:'mdi:help-circle-outline'};
       return [role, {...indicator, flame, circuit}];
@@ -2779,9 +2778,9 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
       const pump = n.pump ? `<span class="overview-node-pump" role="img" aria-label="${pumpLabel}" title="${pumpLabel}"><ha-icon icon="mdi:fan" aria-hidden="true"></ha-icon></span>` : "";
       return `<div class="overview-node ${n.tone}${n.pump ? " has-reading" : ""}"><ha-icon icon="${n.icon}" aria-hidden="true"></ha-icon><strong>${n.name}</strong>${pump}<span class="overview-node-status">${n.label}</span></div>`;
     }).join("");
-    const equipmentSummary = Object.values(boilers).map(({label,icon,tone}, index) =>
-      `<div class="overview-side-row overview-equipment-item${tone ? ' ' + tone : ''}">
-      <strong><ha-icon icon="${icon}" aria-hidden="true"></ha-icon>Котёл ${index + 1}</strong>
+    const equipmentSummary = Object.values(boilers).map(({label,flame}, index) =>
+      `<div class="overview-side-row overview-equipment-item${flame.state === 'on' ? ' is-flame' : ''}">
+      <strong><ha-icon icon="mdi:fire" aria-hidden="true"></ha-icon>Котёл ${index + 1}</strong>
       <span class="overview-equipment-status">${label}</span></div>`).join("");
     const states = this._hass?.states || {};
     const outlets = (this._config().heating_outlets || []).map(outlet => {

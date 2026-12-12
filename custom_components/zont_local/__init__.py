@@ -96,6 +96,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 "climate.thermostat_zb_sn_01",
                 "climate.thermostat_zb_sn_02",
                 "climate.thermostat_zb_sn_03",
+                "climate.thermostat_zb_sn_04",
                 "climate.thermostat_zb_sn_08",
                 "climate.thermostat_zb_sn_11_1",
                 "climate.thermostat_zb_sn_11_2",
@@ -116,6 +117,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     "temperature": "sensor.sensor_th_zb_03_temperature",
                     "selector": "select.thermostat_zb_sn_03_temperature_sensor_select",
                 },
+                "climate.thermostat_zb_sn_04": {
+                    "temperature": "sensor.sensor_th_zb_04_temperature",
+                    "selector": "select.thermostat_zb_sn_04_temperature_sensor_select",
+                },
                 "climate.thermostat_zb_sn_08": {
                     "temperature": "sensor.sensor_th_zb_08_temperature",
                     "selector": "select.thermostat_zb_sn_08_temperature_sensor_select",
@@ -133,6 +138,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 "climate.thermostat_zb_sn_01": "Ванная",
                 "climate.thermostat_zb_sn_02": "Спальня",
                 "climate.thermostat_zb_sn_03": "Гардероб",
+                "climate.thermostat_zb_sn_04": "Детская Саши",
                 "climate.thermostat_zb_sn_08": "Холл",
                 "climate.thermostat_zb_sn_11_1": "Гостиная · радиатор 1",
                 "climate.thermostat_zb_sn_11_2": "Гостиная · радиатор 2",

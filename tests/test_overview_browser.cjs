@@ -65,16 +65,16 @@ async function assertOverviewLayout(overview, hostWidth, expectStacked) {
 async function assertBoilerIndicators(overview, expected) {
  const rows=overview.locator('.overview-equipment-summary .overview-equipment-item');
  assert.deepEqual((await rows.locator('strong').allTextContents()).map(text=>text.trim()),['Котёл 1','Котёл 2']);
- for(const [index,[status,icon]] of expected.entries()) {
+ for(const [index,status] of expected.entries()) {
   const row=rows.nth(index);
   await row.getByText(status,{exact:true}).waitFor();
   const indicator=row.locator('ha-icon');
-  assert.equal(await indicator.getAttribute('icon'),icon);
+  assert.equal(await indicator.getAttribute('icon'),'mdi:fire');
   assert.equal(await indicator.getAttribute('aria-hidden'),'true','visible text conveys the boiler status');
+  assert.equal(await row.evaluate(el=>el.classList.contains('is-flame')),status==='Пламя есть',
+   'only confirmed flame highlights the boiler icon');
   await assertFits(row,`Котёл ${index+1} · ${status}`);
  }
- assert.equal(await overview.locator('ha-icon[icon="mdi:fire"]').count(),
-  expected.filter(([,icon])=>icon==='mdi:fire').length,'only confirmed flame uses the flame icon');
 }
 
 async function assertNavigationPlacement(panel, preference, layout) {
@@ -371,7 +371,7 @@ async function mountOverviewFixture(page,width,light) {
   const previewURL=new URL(previewRequest.path,'http://zont.test/');
   const start=Date.parse(decodeURIComponent(previewURL.pathname.split('/').at(-1)));
   assert.equal(Date.parse(previewURL.searchParams.get('end_time'))-start,24*3600000);
-  const initialBoilerIndicators=[['Пламя есть','mdi:fire'],['Контур активен','mdi:heating-coil']];
+  const initialBoilerIndicators=['Пламя есть','Контур активен'];
   await assertBoilerIndicators(overview,initialBoilerIndicators);
   await assertOverviewLayout(overview,width,width<900);
   if([390,1440].includes(width)) {
@@ -389,16 +389,16 @@ async function mountOverviewFixture(page,width,light) {
     panel.hass={...panel.hass,states};
    },updates);
    await updateBoilers({main_flame:{state:'off'},main_circuit:{state:'on'},reserve_flame:{state:'on'}});
-   await assertBoilerIndicators(overview,[['Пламени нет','mdi:fire-off'],['Пламя есть','mdi:fire']]);
+   await assertBoilerIndicators(overview,['Пламени нет','Пламя есть']);
    await updateBoilers({main_flame:{state:'on',last_reported:new Date(Date.now()-24*3600000).toISOString()},
     main_circuit:{state:'off'},reserve_flame:{state:'unavailable'}});
-   await assertBoilerIndicators(overview,[['Контур неактивен','mdi:heating-coil'],['Контур активен','mdi:heating-coil']]);
+   await assertBoilerIndicators(overview,['Контур неактивен','Контур активен']);
    await updateBoilers({main_flame:{state:'on'},reserve_circuit:{state:'unknown'}});
-   await assertBoilerIndicators(overview,[['Пламя есть','mdi:fire'],['Нет данных','mdi:help-circle-outline']]);
+   await assertBoilerIndicators(overview,['Пламя есть','Нет данных']);
    await updateBoilers({online:{state:'off'},reserve_flame:{state:'on'}});
-   await assertBoilerIndicators(overview,[['Нет данных','mdi:help-circle-outline'],['Нет данных','mdi:help-circle-outline']]);
+   await assertBoilerIndicators(overview,['Нет данных','Нет данных']);
    await updateBoilers({online:{state:'on'}});
-   await assertBoilerIndicators(overview,[['Нет данных','mdi:help-circle-outline'],['Нет данных','mdi:help-circle-outline']]);
+   await assertBoilerIndicators(overview,['Нет данных','Нет данных']);
    await updateBoilers({main_flame:{state:'on'},reserve_flame:{state:'unavailable'},reserve_circuit:{state:'on'}});
    await assertBoilerIndicators(overview,initialBoilerIndicators);
    assert.ok(await boilerRows.first().evaluate((row,before)=>row===before,mainBefore),'main boiler row stays mounted');
@@ -703,6 +703,25 @@ async function mountOverviewFixture(page,width,light) {
     await view.locator('details[data-detail="absent"] > summary').click();
     await page.evaluate(()=>window.testPanel._render());
     assert.ok(await view.locator('details[data-detail="absent"]').evaluate(el=>el.open),'telemetry preserves expanded details');
+    if(width===390){
+     await page.evaluate(()=>{
+      const panel=window.testPanel, config=panel.panel.config;
+      const head='climate.thermostat_zb_sn_04';
+      const temperature='sensor.sensor_th_zb_04_temperature';
+      const selector='select.thermostat_zb_sn_04_temperature_sensor_select';
+      config.zone_entities.push(head);
+      config.zone_labels={[head]:'Детская Саши'};
+      config.zone_room_sources={[head]:{temperature,selector}};
+      panel.hass={...panel.hass,states:{...panel.hass.states,
+       [head]:{state:'heat',attributes:{current_temperature:25,temperature:23,hvac_action:'heating'}},
+       [temperature]:{state:'23.3'},[selector]:{state:'remote_temperature'},
+      }};
+     });
+     const sasha=view.locator('[data-zone="climate.thermostat_zb_sn_04"]');
+     await sasha.getByRole('button',{name:'Детская Саши'}).click();
+     assert.match(await sasha.innerText(),/23,3/);
+     assert.equal((await page.evaluate(()=>window.zoneTargets)).at(-1),'climate.thermostat_zb_sn_04');
+    }
    }
    if(tab==='settings'){
     const choice=view.getByRole('group',{name:'Вид панели'});
