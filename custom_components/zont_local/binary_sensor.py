@@ -34,7 +34,7 @@ class ReserveRelay(BinarySensorEntity):
 
     async def async_update(self):
         """Only accept a recent, unambiguous reading for the Vaillant controller."""
-        self._attr_available = False
+        self._attr_available = True
         self._attr_is_on = None
         self._attr_extra_state_attributes = {"telemetry_status": "controller_entity_missing"}
         attributes = self._attr_extra_state_attributes
