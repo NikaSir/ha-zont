@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.0-beta018
+
+- Recognize the configured name of ZONT output 8, `Реле Резервный котел`, when reading reserve-boiler operation.
+- Frontend cache build b060.
+
 ## 0.12.0-beta017
 
 - Show gas boiler operation from fresh eBUS modulation and electric boiler operation from the reported state of ZONT relay 8 in the Overview.
