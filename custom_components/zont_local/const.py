@@ -2,14 +2,14 @@
 
 DOMAIN = "zont_local"
 NAME = "NikaS ZONT Local & UI"
-VERSION = "0.12.0-beta017"
+VERSION = "0.12.0-beta018"
 MAIN_MODULATION_ENTITY = "sensor.kontroller_otopleniia_nikas_h2000_pro_nikas_h2000_pro_ebus_osnovnoi_no2_moduliatsiia"
 RESERVE_RELAY_SUFFIX = "_relay_8"
 
 FRONTEND_DIRECTORY = "frontend"
 FRONTEND_FILENAME = "zont-ui.js"
 FRONTEND_STATIC_PATH = f"/{DOMAIN}/frontend/{FRONTEND_FILENAME}"
-FRONTEND_BUILD = "b059"
+FRONTEND_BUILD = "b060"
 FRONTEND_MODULE_URL = f"{FRONTEND_STATIC_PATH}?v={VERSION}&build={FRONTEND_BUILD}"
 FRONTEND_PUBLIC_STATIC_PATH = "/zont_local_panel"
 FRONTEND_STATIC_REGISTERED = "frontend_static_registered"

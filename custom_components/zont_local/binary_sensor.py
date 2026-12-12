@@ -11,7 +11,7 @@ from .const import MAIN_MODULATION_ENTITY, RESERVE_RELAY_SUFFIX
 
 SCAN_INTERVAL = timedelta(seconds=30)
 _MAX_AGE = 120
-_RELAY_NAME = re.compile(r"реле\s*(?:№\s*)?8", re.IGNORECASE)
+_RELAY_NAME = re.compile(r"реле(?:\s*(?:№\s*)?8|\s+резервный\s+кот[её]л)", re.IGNORECASE)
 
 
 async def async_setup_entry(hass, entry, async_add_entities):

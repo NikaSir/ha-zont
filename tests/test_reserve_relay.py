@@ -23,7 +23,7 @@ async def check():
     }):
         from zont_local import binary_sensor as platform
 
-    relay = Record(name="Реле № 8", on=True, failed=False)
+    relay = Record(name="Реле Резервный котел", on=True, failed=False)
     other_relay = Record(name="Реле 7", on=True, failed=False)
     controller_data = Record(id="123", online=True, actuators=Record(relays=[other_relay, relay]))
     zont = Record(data=Record(devices=[controller_data]))
@@ -53,7 +53,10 @@ async def check():
         controller_data.actuators.relays = [other_relay]
         await sensor.async_update()
         assert not sensor._attr_available
+        relay.name = "Реле №8"
         controller_data.actuators.relays = [relay]
+        await sensor.async_update()
+        assert sensor._attr_available and sensor._attr_is_on is False
         controller_data.online = False
         await sensor.async_update()
         assert not sensor._attr_available
