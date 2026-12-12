@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.0-beta016
+
+- Add Sasha’s room thermostat and its external room sensor to Zones.
+- Use a flame icon for both boilers. Highlight it only when a dedicated signal confirms flame.
+- Frontend cache build b058.
+
 ## 0.12.0-beta015
 
 - Identify the ZONT H2000+ PRO in the Overview header and use house thermometer icons for both floor temperatures.

@@ -83,10 +83,10 @@ def main() -> None:
     assert removed == ["dashboard-zont"]
     assert panel["frontend_url_path"] == "dashboard-zont"
     assert panel["webcomponent_name"] == "zont-local-panel"
-    assert panel["module_url"].endswith("?v=0.12.0-beta015&build=b057")
+    assert panel["module_url"].endswith("?v=0.12.0-beta016&build=b058")
     assert panel["sidebar_title"] == "Отопление"
     assert panel["config"]["title"] == "Отопление"
-    assert panel["config"]["integration_version"] == "0.12.0-beta015"
+    assert panel["config"]["integration_version"] == "0.12.0-beta016"
     assert panel["config"]["parent"]["path"] == "/home/overview"
     assert panel["config"]["source"]["transport"] == {
         "kind": "unknown",
@@ -98,7 +98,7 @@ def main() -> None:
         "overview", "climate", "zones", "statistics", "settings",
     ]
     room_sources = {
-        "01": "01", "02": "02", "03": "03", "08": "08", "11_1": "11", "11_2": "11",
+        "01": "01", "02": "02", "03": "03", "04": "04", "08": "08", "11_1": "11", "11_2": "11",
     }
     expected_sources = {
         f"climate.thermostat_zb_sn_{head}": {
@@ -115,6 +115,7 @@ def main() -> None:
         "climate.thermostat_zb_15_3",
     ]
     assert set(panel["config"]["zone_labels"]) == set(panel["config"]["zone_entities"])
+    assert panel["config"]["zone_labels"]["climate.thermostat_zb_sn_04"] == "Детская Саши"
     assert "zone_sensors" not in panel["config"]
     assert [
         (outlet["entity_id"], outlet["on_below"], outlet["off_above"])
