@@ -1,6 +1,7 @@
 """Read-only status of the ZONT output wired to the reserve boiler."""
 
 from datetime import timedelta
+import logging
 import re
 from time import monotonic
 
@@ -9,6 +10,7 @@ from homeassistant.helpers import device_registry, entity_registry
 
 from .const import MAIN_MODULATION_ENTITY, RESERVE_RELAY_SUFFIX
 
+_LOGGER = logging.getLogger(__name__)
 SCAN_INTERVAL = timedelta(seconds=30)
 _MAX_AGE = 120
 _RELAY_NAME = re.compile(r"реле\s*(?:№\s*)?8", re.IGNORECASE)
@@ -33,6 +35,13 @@ class ReserveRelay(BinarySensorEntity):
         self._seen_at = 0.0
 
     async def async_update(self):
+        self._refresh_relay()
+        details = self._attr_extra_state_attributes
+        if details != getattr(self, "_last_diagnostics", None):
+            _LOGGER.warning("ZONT relay 8 verification: %s", details)
+            self._last_diagnostics = details
+
+    def _refresh_relay(self):
         """Only accept a recent, unambiguous reading for the Vaillant controller."""
         self._attr_available = False
         self._attr_is_on = None
