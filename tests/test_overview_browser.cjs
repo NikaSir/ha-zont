@@ -2,6 +2,7 @@ const {chromium}=require('playwright');
 const fs=require('node:fs');
 const assert=require('node:assert/strict');
 const {ui_version:uiVersion}=JSON.parse(fs.readFileSync('custom_components/zont_local/frontend/panel_manifest.json','utf8'));
+const desktopPanelWidth=944;
 async function assertFits(locator,label) {
  const layout=await locator.evaluate(root=>{
   const bounds=root.getBoundingClientRect();
@@ -82,7 +83,7 @@ async function assertNavigationPlacement(panel, preference, layout) {
  const tabs=panel.locator('#zont-tabs');
  const work=panel.locator('#zont-work');
  await shell.and(panel.locator(`[data-zont-view="${preference}"][data-zont-layout="${layout}"]`)).waitFor();
- const wideHeader=layout==='desktop' && await shell.evaluate(node=>node.clientWidth>=900);
+ const wideHeader=layout==='desktop' && await shell.evaluate((node,width)=>node.clientWidth>=width,desktopPanelWidth);
  await shell.and(panel.locator(`[data-zont-header="${wideHeader?'wide':'compact'}"]`)).waitFor();
  assert.equal(await tabs.count(),1,'one navigation bar is reused');
  const tabButtons=tabs.getByRole('button');
@@ -136,6 +137,126 @@ async function assertNavigationPlacement(panel, preference, layout) {
  }else{
   assert.equal(await brand.isVisible(),false,'compact header retains the centered ZONT title');
   assert.equal(await overview.locator('.overview-compact-subtitle').innerText(),'H2000+ PRO');
+ }
+}
+
+async function assertAdaptiveHeader(panel,panelWidth,sidebarWidth) {
+ const wide=panelWidth>=desktopPanelWidth;
+ const context=`panel ${panelWidth}px with HA sidebar ${sidebarWidth}px`;
+ const shell=panel.locator(`.nikas-shell[data-zont-view="auto"][data-zont-header="${wide?'wide':'compact'}"]`);
+ await shell.waitFor();
+ const layout=await shell.evaluate(root=>{
+  const header=root.querySelector('.nikas-shell__header');
+  const frame=root.querySelector('#zont-stage');
+  const nav=root.querySelector('#zont-tabs');
+  const rect=node=>{
+   const {left,right,top,bottom,width,height}=node.getBoundingClientRect();
+   return {left,right,top,bottom,width,height};
+  };
+  const contentEdges=node=>{
+   const style=getComputedStyle(node),{left,right}=rect(node);
+   return [left+parseFloat(style.paddingLeft),right-parseFloat(style.paddingRight)];
+  };
+  return {
+   shell:rect(root),header:rect(header),headerEdges:contentEdges(header),
+   frame:rect(frame),frameEdges:contentEdges(frame),inHeader:nav.parentElement===header,
+   work:rect(root.querySelector('#zont-work')),nav:rect(nav),
+   title:rect(root.querySelector('#zont-title')),
+   actions:['#zont-menu','#zont-refresh'].map(selector=>rect(root.querySelector(selector))),
+   buttons:[...nav.querySelectorAll('button')].map(button=>{
+    const label=button.querySelector('small');
+    const range=document.createRange();
+    range.selectNodeContents(label);
+    const text=range.getBoundingClientRect(),box=rect(label),font=getComputedStyle(label);
+    return {
+     box:rect(button),label:label.textContent,icon:rect(button.querySelector('ha-icon')),
+     fontSize:parseFloat(font.fontSize),fontWeight:font.fontWeight,
+     labelFits:text.left>=box.left-.1&&text.right<=box.right+.1,
+    };
+   }),
+  };
+ });
+ const near=(actual,expected,message)=>{
+  assert.ok(Math.abs(actual-expected)<=1,`${context}: ${message} (${actual}, expected ${expected})`);
+ };
+ near(layout.shell.left,sidebarWidth,'shell starts after the HA sidebar');
+ near(layout.shell.width,panelWidth,'shell uses the remaining HA panel width');
+ near(layout.header.width,panelWidth,'header background spans the panel');
+ near(layout.frame.width,Math.min(panelWidth,1280),'work frame uses at most 1280px');
+ near(layout.frame.left-layout.shell.left,layout.shell.right-layout.frame.right,'work frame is centered');
+ assert.equal(layout.inHeader,wide,`${context}: navigation placement`);
+ assert.equal(layout.buttons.length,5,`${context}: five tabs`);
+ const [first]=layout.buttons;
+ for(const {box,label,icon,fontSize,fontWeight,labelFits} of layout.buttons){
+  near(box.width,first.box.width,`${label} fills its equal column`);
+  near(box.height,wide?44:52,`${label} button height`);
+  near(icon.width,wide?22:20,`${label} icon width`);
+  assert.equal(fontWeight,'700',`${context}: ${label} font weight`);
+  const expectedSize=wide?Math.min(13,Math.max(12,panelWidth*.013)):12;
+  assert.ok(Math.abs(fontSize-expectedSize)<.02,`${context}: ${label} font size`);
+  assert.ok(labelFits,`${context}: ${label} fully visible`);
+ }
+ for(const action of layout.actions){
+  near(action.width,44,'side control width');
+  near(action.height,44,'side control height');
+ }
+ if(wide){
+  near(layout.headerEdges[0],layout.frameEdges[0],'header and work share the left inset');
+  near(layout.headerEdges[1],layout.frameEdges[1],'header and work share the right inset');
+  near(layout.title.left,layout.headerEdges[0],'title starts at the frame edge');
+  near(layout.actions[1].right,layout.headerEdges[1],'refresh ends at the frame edge');
+ }else{
+  assert.ok(layout.work.bottom<=layout.nav.top+1,`${context}: compact tabs are below the work area`);
+ }
+ return first.box.width;
+}
+
+async function testAdaptiveHeader(browser) {
+ const page=await browser.newPage({viewport:{width:1155,height:900}});
+ try{
+  await page.route('http://zont.test/**',route=>route.fulfill({contentType:'text/html',body:'<html><body></body></html>'}));
+  await page.goto('http://zont.test/');
+  await mountOverviewFixture(page,1155,true);
+  const panel=page.locator('zont-local-panel');
+  const setSidebar=width=>panel.evaluate((element,width)=>{
+   element.style.width=`calc(100% - ${width}px)`;
+   element.style.marginLeft=`${width}px`;
+  },width);
+  const measure=async(width,sidebar)=>{
+   await page.setViewportSize({width:width+sidebar,height:900});
+   await setSidebar(sidebar);
+   return assertAdaptiveHeader(panel,width,sidebar);
+  };
+  for(const sidebar of [0,56,256]){
+   await measure(desktopPanelWidth-1,sidebar);
+   await measure(desktopPanelWidth,sidebar);
+  }
+  const narrowWidth=await measure(1024,0);
+  const cappedWidth=await measure(1280,0);
+  assert.ok(narrowWidth<cappedWidth,'buttons grow as more desktop space becomes available');
+  for(const [windowWidth,sidebar] of [[1920,0],[1920,256],[2560,256]]){
+   const tabWidth=await measure(windowWidth-sidebar,sidebar);
+   assert.ok(Math.abs(cappedWidth-tabWidth)<1,'tabs stop growing at the work frame cap');
+  }
+
+  await measure(1155,0);
+  const tabs=panel.locator('#zont-tabs');
+  const statistics=tabs.locator('[data-tab="statistics"]');
+  await statistics.click();
+  await tabs.locator('[data-tab="climate"]').focus();
+  await page.keyboard.press('Tab');
+  const zones=tabs.locator('[data-tab="zones"]');
+  const hasVisibleFocus=button=>button.getRootNode().activeElement===button
+   && button.matches(':focus-visible') && getComputedStyle(button).outlineStyle!=='none';
+  assert.ok(await zones.evaluate(hasVisibleFocus),'keyboard focus is visible before resizing');
+  for(const sidebar of [256,0]){
+   await setSidebar(sidebar);
+   await assertAdaptiveHeader(panel,1155-sidebar,sidebar);
+   assert.equal(await statistics.getAttribute('aria-current'),'page','selected tab survives a sidebar resize');
+   assert.ok(await zones.evaluate(hasVisibleFocus),'keyboard focus survives the navigation move');
+  }
+ }finally{
+  await page.close();
  }
 }
 
@@ -280,7 +401,7 @@ async function mountOverviewFixture(page,width,light) {
      arrow:getComputedStyle(button.querySelector('ha-icon')).color,
      background:getComputedStyle(button).backgroundColor,contrast:1.05/(lightness+.05)};
   });
-  if(width<900){
+  if(width<desktopPanelWidth){
    assert.ok(heading.center<1&&heading.overflow<=1);
    assert.equal(heading.wrap,'nowrap');
    assert.equal(heading.weight,'700');
@@ -326,8 +447,8 @@ async function mountOverviewFixture(page,width,light) {
    const actions=el.querySelector('.overview-actions').getBoundingClientRect();
    return title.right<=actions.left+1 || title.bottom<=actions.top+1;
   }),'heading and view toggles do not overlap');
-  await assertNavigationPlacement(panel,'auto',width>=900?'desktop':'phone');
-  const journalLabel=width>=900?'Открыть журнал':'Журнал';
+  await assertNavigationPlacement(panel,'auto',width>=desktopPanelWidth?'desktop':'phone');
+  const journalLabel=width>=desktopPanelWidth?'Открыть журнал':'Журнал';
   const journal=overview.getByRole('button',{name:journalLabel,exact:true});
   assert.ok(await journal.isVisible());
   assert.equal(await journal.evaluate(button=>getComputedStyle(button).backgroundColor),'rgb(245, 196, 67)');
@@ -339,7 +460,7 @@ async function mountOverviewFixture(page,width,light) {
   assert.ok(overviewButtonShape.height>=44 && journalShape.height>=44);
   assert.equal(journalShape.radius,overviewButtonShape.radius);
   const thumbnail=overview.locator('.overview-boiler-thumb');
-  if(width<900){
+  if(width<desktopPanelWidth){
    assert.equal(await thumbnail.getAttribute('aria-label'),'Основной котёл Vaillant ecoCOMPACT VSC 266/4-5 150');
    assert.match(await thumbnail.evaluate(el=>getComputedStyle(el).backgroundImage),/\/vaillant-ecocompact-vsc-266-4-5-150\.webp\?v=/);
    const [thumb,action,phone,desktop]=await Promise.all([thumbnail,journal,modeButton('phone'),modeButton('desktop')].map(node=>node.boundingBox()));
@@ -374,7 +495,7 @@ async function mountOverviewFixture(page,width,light) {
   assert.equal(Date.parse(previewURL.searchParams.get('end_time'))-start,24*3600000);
   const initialBoilerIndicators=['Пламя есть','Контур активен'];
   await assertBoilerIndicators(overview,initialBoilerIndicators);
-  await assertOverviewLayout(overview,width,width<900);
+  await assertOverviewLayout(overview,width,width<desktopPanelWidth);
   if([390,1440].includes(width)) {
    const boilerRows=overview.locator('.overview-equipment-item');
    const mainBefore=await boilerRows.first().elementHandle();
@@ -406,14 +527,15 @@ async function mountOverviewFixture(page,width,light) {
    assert.ok(await boilerRows.last().evaluate((row,before)=>row===before,reserveBefore),'reserve boiler row stays mounted');
    await mainBefore.dispose();
    await reserveBefore.dispose();
-   await assertOverviewLayout(overview,width,width<900);
+   await assertOverviewLayout(overview,width,width<desktopPanelWidth);
   }
   if(width===932) {
    await panel.evaluate(el=>{el.style.width='calc(100% - 256px)';el.style.marginLeft='256px';});
    await assertNavigationPlacement(panel,'auto','phone');
    await assertOverviewLayout(overview,676,true);
    await panel.evaluate(el=>{el.style.width='100%';el.style.marginLeft='0';});
-   await assertNavigationPlacement(panel,'auto','desktop');
+   await assertNavigationPlacement(panel,'auto','phone');
+   await assertOverviewLayout(overview,932,true);
   }
   if(width===1280) {
    await panel.evaluate(el=>{el.style.width='calc(100% - 256px)';el.style.marginLeft='256px';});
@@ -661,7 +783,7 @@ async function mountOverviewFixture(page,width,light) {
    const view=page.locator(`zont-local-panel .zont-work-view[data-view="${tab}"]:not([hidden])`);
    await view.locator('.ht-title').waitFor();
    await assertFits(view,tab);
-   if(width>=900){
+   if(width>=desktopPanelWidth){
     const columns=selector=>view.locator(selector).evaluate(node=>getComputedStyle(node).gridTemplateColumns.split(' ').length);
     if(tab==='climate') assert.equal(await columns('.ht-climate'),2);
     if(tab==='zones') assert.equal(await columns('.ht-zone-group'),3);
@@ -784,7 +906,7 @@ async function mountOverviewFixture(page,width,light) {
    if(tab==='statistics'){
     await view.locator('[data-boiler-metrics]').waitFor();
     const metrics=view.locator('[data-boiler-metrics]');
-    assert.equal(await metrics.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),width>=900?3:2);
+    assert.equal(await metrics.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),width>=desktopPanelWidth?3:2);
 
     assert.equal(await page.locator('zont-local-panel #zont-tabs button').count(),5);
     assert.equal(await view.locator('[data-equipment-section]').count(),1);
@@ -889,7 +1011,10 @@ async function mountOverviewFixture(page,width,light) {
    if(forcedMode==='desktop'){
     await page.setViewportSize({width:932,height:430});
     await assertNavigationPlacement(panel,'desktop','desktop');
-    await assertOverviewLayout(overview,932,false);
+    await assertOverviewLayout(overview,932,true);
+    await page.setViewportSize({width:desktopPanelWidth,height:430});
+    await assertNavigationPlacement(panel,'desktop','desktop');
+    await assertOverviewLayout(overview,desktopPanelWidth,false);
     // The following iteration opens this origin in a separate context and must use Auto.
    }else{
     await modeButton('desktop').click();
@@ -907,6 +1032,7 @@ async function mountOverviewFixture(page,width,light) {
   assert.deepEqual(errors,[]);
   await page.close();
  }
- console.log('Browser: 8 viewports, desktop header and page title, Auto/Phone/PC, reload and browser isolation, upper/lower navigation, boiler indicators, telemetry, Recorder, sidebar host, no overflow and stable shell passed');
+ await testAdaptiveHeader(browser);
+ console.log('Browser: 8 overview viewports, adaptive header and HA sidebar transitions, Auto/Phone/PC, reload and browser isolation, navigation, boiler indicators, telemetry, Recorder, no overflow and stable shell passed');
  } finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
