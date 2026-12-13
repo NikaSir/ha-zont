@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.0-beta020
+
+- Align the desktop header controls and five equal-width tabs with the centered 1280 px work frame.
+- Use compact navigation in Auto mode below 944 CSS px of panel width so desktop labels and icons fit together.
+- Frontend cache build b062.
+
 ## 0.12.0-beta019
 
 - Use the Overview operating signals for boiler statistics. Gas activity follows eBUS modulation above zero. Reserve activity follows ZONT relay 8.

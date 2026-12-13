@@ -494,8 +494,8 @@
 // The generic renderer is embedded above; no runtime import chain is required.
 
 const ELEMENT_NAME = "zont-local-panel";
-const UI_VERSION = "0.12.0-beta019";
-const ASSET_VERSION = "0.12.0-beta019";
+const UI_VERSION = "0.12.0-beta020";
+const ASSET_VERSION = "0.12.0-beta020";
 const ASSET_ROOT = "/zont_local_panel/assets";
 const BOILER_CASING_IMAGE = `${ASSET_ROOT}/zont-boiler-casing-v0812.webp?v=${ASSET_VERSION}`;
 const MAIN_BOILER_THUMBNAIL = `${ASSET_ROOT}/vaillant-ecocompact-vsc-266-4-5-150.webp?v=${ASSET_VERSION}`;
@@ -1307,7 +1307,7 @@ function installV095() {
   const ZOOM_KEY = "nikas:panel-transform:v2:zont:panel";
   const VIEW_MODE_KEY = "nikas:zont:view-mode";
   const VIEW_MODES = ["auto", "phone", "desktop"];
-  const DESKTOP_PANEL_WIDTH = 900;
+  const DESKTOP_PANEL_WIDTH = 944;
 
   const readViewMode = () => {
     try {
@@ -1500,8 +1500,15 @@ function installV095() {
         grid-template-rows:calc(64px + env(safe-area-inset-top,0px)) minmax(0,1fr);
       }
       .nikas-shell[data-zont-header="wide"] .nikas-shell__header{
+        --zont-header-frame-padding:16px;
+        --zont-header-frame-inset:max(var(--zont-header-frame-padding), (100% - 1232px) / 2);
         grid-template-columns:max-content minmax(0,1fr) 44px 44px;gap:12px;
+        padding-inline:calc(var(--zont-header-frame-inset) + env(safe-area-inset-left,0px))
+          calc(var(--zont-header-frame-inset) + env(safe-area-inset-right,0px));
         background:var(--card-background-color,#fff);
+      }
+      @container nikas-panel (min-width:1024px){
+        .nikas-shell[data-zont-header="wide"] .nikas-shell__header{--zont-header-frame-padding:24px}
       }
       .nikas-shell[data-zont-header="wide"] .nikas-shell__title{
         position:relative;justify-self:start;inline-size:auto;block-size:52px;padding:0 3px;
