@@ -108,6 +108,7 @@ async function assertNavigationPlacement(panel, preference, layout) {
  if(wideHeader){
   await brand.waitFor();
   assert.equal((await brand.innerText()).trim(),'Home Assistant NikaS');
+  assert.equal(await brand.locator('ha-icon').getAttribute('icon'),'mdi:home-assistant');
   assert.equal(await panel.getByRole('button',{name:'Home Assistant NikaS, вернуться к обзору'}).count(),1);
   const header=panel.locator('.nikas-shell__header');
   assert.equal(await header.locator('#zont-tabs').count(),1,'wide navigation belongs to the header row');
@@ -202,9 +203,9 @@ async function assertAdaptiveHeader(panel,panelWidth,sidebarWidth) {
  }
  if(wide){
   near(layout.headerEdges[0],layout.frameEdges[0],'header and work share the left inset');
-  near(layout.headerEdges[1],layout.frameEdges[1],'header and work share the right inset');
+  near(layout.shell.right-layout.headerEdges[1],24,'desktop actions have a stable right inset');
   near(layout.title.left,layout.headerEdges[0],'title starts at the frame edge');
-  near(layout.actions[1].right,layout.headerEdges[1],'refresh ends at the frame edge');
+  near(layout.actions[1].right,layout.headerEdges[1],'refresh ends at the header inset');
  }else{
   assert.ok(layout.work.bottom<=layout.nav.top+1,`${context}: compact tabs are below the work area`);
  }
@@ -231,15 +232,33 @@ async function testAdaptiveHeader(browser) {
    await measure(desktopPanelWidth-1,sidebar);
    await measure(desktopPanelWidth,sidebar);
   }
-  const narrowWidth=await measure(1024,0);
-  const cappedWidth=await measure(1280,0);
-  assert.ok(narrowWidth<cappedWidth,'buttons grow as more desktop space becomes available');
+ const narrowWidth=await measure(1024,0);
+ const frameWidth=await measure(1280,0);
+ assert.ok(narrowWidth<frameWidth,'buttons grow as more desktop space becomes available');
   for(const [windowWidth,sidebar] of [[1920,0],[1920,256],[2560,256]]){
    const tabWidth=await measure(windowWidth-sidebar,sidebar);
-   assert.ok(Math.abs(cappedWidth-tabWidth)<1,'tabs stop growing at the work frame cap');
+   assert.ok(tabWidth>frameWidth,'tabs keep growing beyond the work frame cap');
   }
 
+  const actionCoordinates = () => panel.locator('#zont-menu, #zont-refresh').evaluateAll(actions=>actions.map(action=>{
+   const {x,y}=action.getBoundingClientRect();
+   return {x,y};
+  }));
+  const openSidebarTabWidth=await measure(1440-256,256);
+  const openSidebarActions=await actionCoordinates();
+  const narrowSidebarTabWidth=await measure(1440-56,56);
+  assert.deepEqual(await actionCoordinates(),openSidebarActions,'sidebar resize keeps both controls at the same coordinates');
+  assert.ok(openSidebarTabWidth<narrowSidebarTabWidth,'tabs stretch as the sidebar narrows');
+
   await measure(1155,0);
+  const brand=panel.locator('#zont-title .zont-desktop-brand');
+  for(const [darkMode,color] of [[true,'rgb(255, 255, 255)'],[false,'rgb(0, 0, 0)']]){
+   await panel.evaluate((element,darkMode)=>{
+    element.hass={...element.hass,themes:{darkMode}};
+   },darkMode);
+   await panel.locator(`[data-nikas-color-mode="${darkMode?'dark':'light'}"] .zont-desktop-brand`).waitFor();
+   assert.equal(await brand.evaluate(element=>getComputedStyle(element).color),color);
+  }
   const tabs=panel.locator('#zont-tabs');
   const statistics=tabs.locator('[data-tab="statistics"]');
   await statistics.click();

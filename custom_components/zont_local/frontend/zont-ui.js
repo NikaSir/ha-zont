@@ -1,5 +1,5 @@
 // GENERATED FILE. DO NOT EDIT DIRECTLY.
-// ZONT autonomous UI 0.12.0-beta020 production bundle.
+// ZONT autonomous UI 0.12.0-beta021 production bundle.
 // One active shell: zont-local-panel / NikaS shell kit v2.1.
 
 // BEGIN custom_components/zont_local/frontend/nikas-specialized-shell.js
@@ -815,8 +815,8 @@ function navigateNikasShell(path, { captureSource = false } = {}) {
 // The generic renderer is embedded above; no runtime import chain is required.
 
 const ELEMENT_NAME = "zont-local-panel";
-const UI_VERSION = "0.12.0-beta020";
-const ASSET_VERSION = "0.12.0-beta020";
+const UI_VERSION = "0.12.0-beta021";
+const ASSET_VERSION = "0.12.0-beta021";
 const ASSET_ROOT = "/zont_local_panel/assets";
 const BOILER_CASING_IMAGE = `${ASSET_ROOT}/zont-boiler-casing-v0812.webp?v=${ASSET_VERSION}`;
 const MAIN_BOILER_THUMBNAIL = `${ASSET_ROOT}/vaillant-ecocompact-vsc-266-4-5-150.webp?v=${ASSET_VERSION}`;
@@ -1825,7 +1825,7 @@ function installV095() {
         --zont-header-frame-inset:max(var(--zont-header-frame-padding), (100% - 1232px) / 2);
         grid-template-columns:max-content minmax(0,1fr) 44px 44px;gap:12px;
         padding-inline:calc(var(--zont-header-frame-inset) + env(safe-area-inset-left,0px))
-          calc(var(--zont-header-frame-inset) + env(safe-area-inset-right,0px));
+          calc(24px + env(safe-area-inset-right,0px));
         background:var(--card-background-color,#fff);
       }
       @container nikas-panel (min-width:1024px){
@@ -1844,11 +1844,12 @@ function installV095() {
         position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%);pointer-events:none;
       }
       .nikas-shell[data-zont-header="wide"] .zont-desktop-brand{
-        display:flex;align-items:center;gap:9px;font-size:clamp(16px,1.8cqi,23px);font-weight:750;white-space:nowrap;
+        display:flex;align-items:center;gap:9px;font-size:clamp(15px,1.36cqi,20px);font-weight:750;white-space:nowrap;color:#000;
       }
+      .nikas-shell[data-nikas-color-mode="dark"] .zont-desktop-brand{color:#fff}
       .zont-desktop-brand ha-icon{
-        display:grid;place-items:center;inline-size:36px;block-size:36px;border-radius:8px;
-        background:#30353b;color:#fff;--mdc-icon-size:26px;
+        display:grid;place-items:center;inline-size:34px;block-size:34px;border-radius:8px;
+        background:#4e606e;color:#fff;--mdc-icon-size:24px;
       }
       .nikas-shell[data-zont-header="wide"] .nikas-shell__tabs{
         grid-area:auto;align-self:stretch;align-items:center;padding:0 0 0 10px;
@@ -1915,7 +1916,7 @@ function installV095() {
         <button id="zont-menu" class="nikas-shell__side-action" type="button" aria-label="Открыть меню Home Assistant"><ha-icon icon="mdi:menu"></ha-icon></button>
         <button id="zont-title" class="nikas-shell__title" type="button" aria-label="Вернуться в исходную базовую панель NikaS" aria-describedby="zont-versions zont-title-status">
           <span class="zont-compact-title-row"><strong class="zont-compact-title">Отопление</strong><span class="overview-lamps"></span></span>
-          <span class="zont-desktop-brand"><ha-icon icon="mdi:home-outline" aria-hidden="true"></ha-icon>Home Assistant NikaS</span><small id="zont-versions">UI v${UI_VERSION} / —</small>
+          <span class="zont-desktop-brand"><ha-icon icon="mdi:home-assistant" aria-hidden="true"></ha-icon>Home Assistant NikaS</span><small id="zont-versions">UI v${UI_VERSION} / —</small>
           <span id="zont-title-status" class="zont-title-status"></span>
         </button>
         <button id="zont-refresh" class="nikas-shell__side-action nikas-shell__side-action--right nikas-shell__side-action--refresh" type="button" aria-label="Обновить"><ha-icon icon="mdi:refresh" aria-hidden="true"></ha-icon></button>
