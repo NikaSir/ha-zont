@@ -175,7 +175,65 @@ const activity = signal('binary_sensor.main','Основной состояни�
   html = deduplicated._htStatistics(liveItems).split('data-equipment-section')[1];
   assert.doesNotMatch(html, /binary_sensor\.main|Модуляция/, 'known fields relocated above are not repeated in equipment');
 
-  const partialChart = p._boilerCountChart({buckets:[{start:0,end:3600,activations:0,known_seconds:1}]},false);
+  const operating = make(), operatingResponse = response();
+  const ebus = signal('sensor.modulation','Основной Модуляция','main_modulation');
+  Object.assign(ebus.state, {state:'0',attributes:{unit_of_measurement:'%'}});
+  const relay = signal('binary_sensor.reserve_relay','Реле Резервный котел','local_relay_8');
+  relay.entry.platform = 'zont_local';
+  const workItems = [activity,online,ebus,relay];
+  operating._config = () => ({boiler_operating_sources:{main:'sensor.modulation',reserve:'local_relay_8'}});
+  Object.assign(operatingResponse.boilers[0], {
+    signal_kind:'ebus_modulation', source:{entity_id:'sensor.modulation',modulation_entity_id:'sensor.modulation',online_entity_id:'binary_sensor.online'},
+    current:{active:false,modulation:0},
+    summary:{...summary,activations:0,active_seconds:0,recent_coverage_percent:100},
+    previous_sources:[{signal_kind:'legacy',ended_at:1767315600,summary:{...summary,activations:42,active_seconds:7200}}],
+  });
+  Object.assign(operatingResponse.boilers[1], {
+    signal_kind:'relay_8', source:{entity_id:'binary_sensor.reserve_relay'},current:{active:true,modulation:null},
+    summary:{...summary,activations:6,cycling_detected:true,recent_coverage_percent:100},
+  });
+  operating._hass.callWS = () => Promise.resolve(operatingResponse);
+  operating._htStatistics(workItems); await tick();
+  html = operating._htStatistics(workItems);
+  assert.match(html, /class="bs-live">Горелка выключена</, 'fresh 0 % is off even while the old circuit is active');
+  assert.match(html, /Модуляция сейчас<\/span><strong>0\s*%/);
+  assert.match(html, /Запуски горелки<\/span><strong>0</);
+  assert.match(html, /Время работы горелки<\/span><strong>0\s*с</);
+  assert.match(html, /История по прежним источникам[\s\S]*Прежний сигнал ZONT[\s\S]*Время активности 2\s*ч[\s\S]*вкл\. 42/);
+  assert.doesNotMatch(html.split('statistics-previous-main')[0], /вкл\. 42/);
+  assert.match(html, activeCircuit, 'legacy circuit remains separately visible in equipment');
+  Object.assign(ebus.state, {last_reported:earlier,last_changed:earlier});
+  html = operating._htStatistics(workItems);
+  assert.match(html, /class="bs-live">Нет данных о модуляции</);
+  assert.doesNotMatch(html, /class="bs-note good"|Модуляция сейчас<\/span><strong>0\s*%/);
+
+  operating.__bsBoiler = 'reserve';
+  html = operating._htStatistics(workItems);
+  assert.match(html, /class="bs-live">Реле замкнуто</);
+  assert.match(html, /Замыкания реле<\/span><strong>6</);
+  assert.match(html, /Время замыкания реле<\/span><strong>4\s*ч</);
+  assert.match(html, /Замкнутое реле означает команду на включение электрокотла/);
+  assert.match(html, /Обнаружена серия коротких включений реле/);
+  assert.doesNotMatch(html, /Время горения|Средняя модуляция|История по прежним источникам/);
+  relay.state.state = 'unavailable';
+  operatingResponse.boilers[1].summary = {known_seconds:0,buckets:[]};
+  html = operating._htStatistics(workItems);
+  assert.match(html, /class="bs-live">Нет данных о реле</);
+  assert.match(html, /Замыкания реле<\/span><strong>Нет данных</);
+
+  operating.__bsBoiler = 'main';
+  Object.assign(operatingResponse.boilers[0], {
+    source:{reason:'Источник не найден'}, current:{active:null,modulation:null},summary:{known_seconds:0,buckets:[]},
+  });
+  html = operating._htStatistics(workItems.filter(item => item !== ebus));
+  assert.match(html, /Недостаточно данных по текущему источнику/);
+  assert.match(html, /Запуски горелки<\/span><strong>Нет данных</);
+  assert.match(html, /История по прежним источникам[\s\S]*вкл\. 42/, 'missing current source retains the authorized archive');
+  operatingResponse.boilers[0].previous_sources = [];
+  assert.doesNotMatch(operating._htStatistics(workItems), /История по прежним источникам|вкл\. 42/,
+    'an empty archive in the response exposes no prior observations');
+
+  const partialChart = p._boilerCountChart({buckets:[{start:0,end:3600,activations:0,known_seconds:1}]},{count:'Включения',countOf:'включений'});
   assert.match(partialChart, /неполные|Неполные/);
   assert.match(partialChart, /1(?:\s|&nbsp;)*с.*1(?:\s|&nbsp;)*ч/, 'partial bucket declares actual observed time');
 
@@ -193,5 +251,5 @@ const activity = signal('binary_sensor.main','Основной состояни�
   html = unsafe._htStatistics([]);
   assert.doesNotMatch(html, /<img/);
   assert.match(html, /&lt;img/);
-  console.log('Boiler statistics UI: periods, missing data, zero values, equipment consolidation, request races and errors passed');
+  console.log('Boiler statistics UI: operating signals, archive segments, periods, missing data, zero values, equipment consolidation, request races and errors passed');
 })().catch(error => { console.error(error); process.exitCode = 1; });

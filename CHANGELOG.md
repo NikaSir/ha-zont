@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.0-beta019
+
+- Use the Overview operating signals for boiler statistics. Gas activity follows eBUS modulation above zero. Reserve activity follows ZONT relay 8.
+- Exclude stale and unavailable observations, and retain statistics from earlier sources separately.
+- Frontend cache build b061.
+
 ## 0.12.0-beta018
 
 - Recognize the configured name of ZONT output 8, `Реле Резервный котел`, when reading reserve-boiler operation.
