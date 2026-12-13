@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.0-beta021
+
+- Use the Home Assistant logo in the desktop header. The Home Assistant NikaS wordmark is black in light mode and white in dark mode.
+- Keep the desktop menu and refresh buttons anchored to the right of the panel while the sidebar changes width. The five tabs stretch evenly.
+- Frontend cache build b063.
+
 ## 0.12.0-beta020
 
 - Align the desktop header controls and five equal-width tabs with the centered 1280 px work frame.

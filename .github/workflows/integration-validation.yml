@@ -50,11 +50,11 @@ jobs:
           node tests/shell_v2_harness.mjs
       - name: Check main version synchronization
         run: |
-          grep -F 'VERSION = "0.12.0-beta020"' custom_components/zont_local/const.py
-          grep -F 'FRONTEND_BUILD = "b062"' custom_components/zont_local/const.py
-          grep -F '"version": "0.12.0-beta020"' custom_components/zont_local/manifest.json
-          grep -F 'version: 0.12.0-beta020' dashboard/manifest/zont.yaml
-          grep -F 'const UI_VERSION = "0.12.0-beta020"' custom_components/zont_local/frontend/zont-ui.js
+          grep -F 'VERSION = "0.12.0-beta021"' custom_components/zont_local/const.py
+          grep -F 'FRONTEND_BUILD = "b063"' custom_components/zont_local/const.py
+          grep -F '"version": "0.12.0-beta021"' custom_components/zont_local/manifest.json
+          grep -F 'version: 0.12.0-beta021' dashboard/manifest/zont.yaml
+          grep -F 'const UI_VERSION = "0.12.0-beta021"' custom_components/zont_local/frontend/zont-ui.js
       - name: Enforce NikaS UI standard v2.2
         run: python scripts/check_nikas_ui_standard.py
       - name: Verify pinned standard documents

@@ -1,6 +1,6 @@
 # NikaS specialized-panel compliance — ZONT
 
-A desktop view at a panel width of at least 944 CSS pixels puts the five ZONT tabs in the same row as the Home Assistant NikaS return button. The button exposes the versions in a tooltip and in its accessible description. This is a ZONT-specific layout exception to sections 1.2, 2 and 6 of the standard. The 44 px tabs share the available width equally inside the centered work frame, with a maximum width of 1280 px including gutters. Auto mode uses compact bottom navigation below 944 px of available panel width. Narrow panels forced into desktop view retain a separate upper tab bar. The same tabs remain outside the work viewport in all views.
+A desktop view at a panel width of at least 944 CSS pixels puts the five ZONT tabs in the same row as the Home Assistant NikaS return button. The button uses the Home Assistant logo and exposes the versions in a tooltip and in its accessible description. This is a ZONT-specific layout exception to sections 1.2, 2 and 6 of the standard. The 44 px tabs share the space between the wordmark and the menu and refresh buttons equally. The right edge of the controls stays 24 px plus any safe-area inset from the panel edge as the sidebar changes width. The work frame remains centered with a maximum width of 1280 px including gutters. Auto mode uses compact bottom navigation below 944 px of available panel width. Narrow panels forced into desktop view retain a separate upper tab bar. The same tabs remain outside the work viewport in all views.
 
 ## Historical audit
 
