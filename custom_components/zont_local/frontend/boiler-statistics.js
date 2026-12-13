@@ -14,6 +14,31 @@
     return `${minutes}\u00a0мин${total % 60 ? ` ${total % 60}\u00a0с` : ''}`;
   };
   const daysOf = panel => [1, 7, 30].includes(panel.__bsDays) ? panel.__bsDays : 1;
+  const operatingSignals = {
+    ebus_modulation: {
+      label:'Модуляция eBUS', meaning:'Контроллер сообщает работу горелки при модуляции выше 0 %. Значение 0 % означает, что горелка выключена.',
+      count:'Запуски горелки', countOf:'запусков горелки', time:'Время работы горелки', mean:'Средний цикл горелки',
+      short:'Короткие циклы горелки', shortSeries:'коротких циклов горелки', transition:'Переходы от 0 % к модуляции выше 0 %',
+    },
+    relay_8: {
+      label:'Реле № 8 ZONT', meaning:'Замкнутое реле означает команду на включение электрокотла. Для подтверждения нагрева нужен отдельный сигнал тока или мощности.',
+      count:'Замыкания реле', countOf:'замыканий реле', time:'Время замыкания реле', mean:'Среднее время замыкания',
+      short:'Короткие включения реле', shortSeries:'коротких включений реле', transition:'Переходы от разомкнутого к замкнутому состоянию',
+    },
+  };
+  const historicalSignals = {
+    burner: {
+      label:'Подтверждённый сигнал горелки', count:'Розжиги', countOf:'розжигов', time:'Время горения', mean:'Средний цикл',
+      short:'Короткие циклы', shortSeries:'коротких циклов', transition:'Наблюдаемые переходы выкл. → вкл.',
+    },
+    activity: {
+      label:'Активность котлового контура ZONT', count:'Включения', countOf:'включений', time:'Время активности', mean:'Среднее включение',
+      short:'Короткие включения', shortSeries:'коротких включений контура', transition:'Наблюдаемые переходы выкл. → вкл.',
+    },
+  };
+  const formatStamp = (stamp, hass) => new Date(stamp).toLocaleString('ru', {
+    day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit', timeZone:hass?.config?.time_zone,
+  });
   const styles = `<style>
     .bs-controls{margin-top:12px}
     .bs-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:17px 0 10px}
@@ -122,26 +147,24 @@
     return this.__bsData;
   };
 
-  p._boilerCountChart = function(summary, burner) {
+  p._boilerCountChart = function(summary, signal) {
     const buckets = Array.isArray(summary?.buckets) ? summary.buckets : [];
     if (!buckets.length || !buckets.some(b => b.known_seconds > 0)) {
       return '<div class="bs-note" style="min-height:120px">Нет наблюдений для графика</div>';
     }
     const max = Math.max(1, ...buckets.map(b => finite(b.activations) ? b.activations : 0));
     const span = 286 / buckets.length;
-    const format = at => finite(at) ? esc(new Date(at * 1000).toLocaleString('ru', {
-      day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit', timeZone:this._hass?.config?.time_zone,
-    })) : 'Нет данных';
+    const format = at => finite(at) ? esc(formatStamp(at * 1000, this._hass)) : 'Нет данных';
     const bars = buckets.map((bucket, i) => {
       const x = 35 + span * i, width = Math.max(2, span * .68);
       const value = bucket.known_seconds > 0 && finite(bucket.activations) ? bucket.activations : null;
       const partial = value !== null && bucket.known_seconds < bucket.end - bucket.start - 1;
       const height = value === null ? 3 : Math.max(1, value / max * 95);
-      const label = `${format(bucket.start)}: ${value === null ? 'нет данных' : `${value} ${burner ? 'розжигов' : 'включений'}`}. ${partial ? 'Неполные данные. ' : ''}Учтено ${duration(bucket.known_seconds)} из ${duration(bucket.end-bucket.start)}`;
+      const label = `${format(bucket.start)}: ${value === null ? 'нет данных' : `${value} ${signal.countOf}`}. ${partial ? 'Неполные данные. ' : ''}Учтено ${duration(bucket.known_seconds)} из ${duration(bucket.end-bucket.start)}`;
       const fill = value === null ? 'var(--secondary-text-color)' : partial ? 'var(--warning-color,#d78c35)' : 'var(--primary-color)';
       return `<rect x="${x.toFixed(2)}" y="${(117-height).toFixed(2)}" width="${width.toFixed(2)}" height="${height.toFixed(2)}" rx="1" fill="${fill}" opacity="${value === null ? '.4' : '.85'}"><title>${label}</title></rect>`;
     }).join('');
-    return `<svg class="bs-chart" viewBox="0 0 348 155" role="img" aria-label="${burner ? 'Розжиги' : 'Включения'} по интервалам"><title>Наблюдаемые ${burner ? 'розжиги' : 'включения'}</title><path d="M32 20 V118 H326" fill="none" stroke="var(--divider-color)"/><text x="3" y="25">${max}</text><text x="12" y="119">0</text>${bars}<text x="34" y="143">${daysOf(this) === 1 ? '24 ч' : `${daysOf(this)} дн`} назад</text><text x="325" y="143" text-anchor="end">Сейчас</text></svg><small>Оранжевые отметки — неполные интервалы; серые — нет данных. В подсказке указано время наблюдения.</small>`;
+    return `<svg class="bs-chart" viewBox="0 0 348 155" role="img" aria-label="${signal.count} по интервалам"><title>${signal.count} по интервалам</title><path d="M32 20 V118 H326" fill="none" stroke="var(--divider-color)"/><text x="3" y="25">${max}</text><text x="12" y="119">0</text>${bars}<text x="34" y="143">${daysOf(this) === 1 ? '24 ч' : `${daysOf(this)} дн`} назад</text><text x="325" y="143" text-anchor="end">Сейчас</text></svg><small>Оранжевые отметки показывают неполные интервалы, серые показывают пропуски. В подсказке указано время наблюдения.</small>`;
   };
 
   p._htStatistics = function(items) {
@@ -155,13 +178,18 @@
       '<div class="ht-pills bs-controls" aria-label="Период">' + [[1,'24 часа'],[7,'7 дней'],[30,'30 дней']].map(([key,label]) =>
         button('data-bs-days',key,label,days===key)).join('') + '</div></div>';
     const boiler = data?.boilers?.find(b => b.id === selected);
+    const operating = operatingSignals[boiler?.signal_kind];
+    const source = boiler?.source || {};
+    const work = indicator?.work;
     const statisticsSources = [];
     if (state.data && !state.error && boiler) {
       const liveSignal = indicator?.flame?.state ? indicator.flame : indicator?.circuit;
-      if (liveSignal?.state && liveSignal.entityId === boiler.source?.entity_id && typeof boiler.current?.active === 'boolean') {
+      if (!operating && liveSignal?.state && liveSignal.entityId === source.entity_id && typeof boiler.current?.active === 'boolean') {
         statisticsSources.push(liveSignal.entityId);
       }
-      if (finite(boiler.current?.modulation) && boiler.source?.modulation_entity_id) statisticsSources.push(boiler.source.modulation_entity_id);
+      if (source.modulation_entity_id && (operating ? work?.entityId === source.modulation_entity_id && finite(work?.state) : finite(boiler.current?.modulation))) {
+        statisticsSources.push(source.modulation_entity_id);
+      }
     }
     const equipment = `<section class="bs-equipment" data-equipment-section>${this._htEquipment(items, {embedded:true,statisticsSources,boilers})}</section>`;
     const base = styles + '<h2 class="ht-title">Статистика котла</h2>' + controls;
@@ -171,15 +199,16 @@
     if (!boiler) return base + '<div class="bs-note">Нет данных выбранного котла</div>' + equipment;
     // Keep source details mounted during a period change, without presenting
     // the previous period's aggregates under the newly selected period.
-    const s = state.data ? boiler.summary || {} : {}, burner = boiler.signal_kind === 'burner';
+    const s = state.data ? boiler.summary || {} : {};
+    const signal = operating || historicalSignals[boiler.signal_kind] || historicalSignals.activity;
+    const burner = boiler.signal_kind === 'burner' || boiler.signal_kind === 'ebus_modulation';
+    const relay = boiler.signal_kind === 'relay_8';
     const known = finite(s.known_seconds) && s.known_seconds > 0;
     const stale = Boolean(state.error) || !state.data;
     const received = Date.parse(data.generated_at);
-    const stamp = Number.isFinite(received) ? new Date(received).toLocaleString('ru', {
-      day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:this._hass?.config?.time_zone,
-    }) : 'время неизвестно';
-    const live = indicator?.label || 'Нет данных';
-    const kind = burner ? 'Подтверждённый сигнал горелки' : 'Активность котлового контура ZONT';
+    const stamp = Number.isFinite(received) ? formatStamp(received, this._hass) : 'время неизвестно';
+    const live = (operating ? work?.label : indicator?.label) || 'Нет данных';
+    const currentKnown = boiler.current?.active != null && (!operating || work?.entityId === source.entity_id && work?.state != null);
     const collectionIssue = ['storage_error','starting'].includes(data.collection_status);
     let status;
     const recentCoverage = finite(s.recent_coverage_percent) ? s.recent_coverage_percent : 0;
@@ -187,30 +216,43 @@
     else if (!state.data && state.loading) status = '<strong>Загружаю статистику…</strong>Ожидаю данные выбранного периода.';
     else if (data.collection_status === 'storage_error') status = '<strong>Ошибка сохранения статистики</strong>Наблюдения показаны, но сохранение истории пока не подтверждено.';
     else if (data.collection_status === 'starting') status = '<strong>Сбор статистики запускается</strong>Загружаю сохранённую историю.';
-    else if (!known) status = '<strong>Недостаточно данных</strong>Статистика появится после получения достоверных наблюдений.';
-    else if (s.cycling_detected) status = `<strong>${burner ? 'Обнаружена серия коротких циклов' : 'Серия коротких включений контура'}</strong>Не менее трёх завершённых коротких включений за последний час.`;
-    else if (!burner) status = '<strong>Учёт активности контура</strong>Нет подтверждённых данных о пламени. Тактование горелки не оценивается.';
-    else if (recentCoverage < 95 || boiler.current?.active == null) status = '<strong>Данные за последний час неполные</strong>В известных интервалах серия коротких циклов не обнаружена.';
-    else status = '<strong>Серии коротких циклов не обнаружены</strong>Оценка по наблюдениям за последний час.';
-    const tone = state.error || data.collection_status === 'storage_error' || known && s.cycling_detected ? ' warn' : !stale && !collectionIssue && known && burner && recentCoverage >= 95 && boiler.current?.active != null ? ' good' : '';
+    else if (!known) status = operating ? '<strong>Недостаточно данных по текущему источнику</strong>Показатели появятся после получения достоверных наблюдений.' : '<strong>Недостаточно данных</strong>Статистика появится после получения достоверных наблюдений.';
+    else if (s.cycling_detected) status = `<strong>Обнаружена серия ${signal.shortSeries}</strong>Не менее трёх завершённых коротких включений за последний час.`;
+    else if (!burner && !relay) status = '<strong>Учёт активности контура</strong>Нет подтверждённых данных о пламени. Тактование горелки не оценивается.';
+    else if (recentCoverage < 95 || !currentKnown) status = `<strong>Данные за последний час неполные</strong>В известных интервалах серия ${signal.shortSeries} не обнаружена.`;
+    else status = `<strong>Серии ${signal.shortSeries} не обнаружены</strong>Оценка по наблюдениям за последний час.`;
+    const tone = state.error || data.collection_status === 'storage_error' || known && s.cycling_detected ? ' warn' : !stale && !collectionIssue && known && (burner || relay) && recentCoverage >= 95 && currentKnown ? ' good' : '';
     const threshold = finite(data.short_cycle_seconds) ? data.short_cycle_seconds : 180;
     const metric = (label, text, note) => `<div class="bs-metric"><span>${label}</span><strong>${text}</strong><small>${note}</small></div>`;
     const val = key => known ? s[key] : null;
     const metrics = '<div class="bs-metrics" data-boiler-metrics>' +
-      metric(burner ? 'Розжиги' : 'Включения', number(val('activations')), 'Наблюдаемые переходы выкл. → вкл.') +
-      metric(burner ? 'Время горения' : 'Время активности', duration(val('active_seconds')), 'В пределах выбранного периода') +
-      metric(burner ? 'Средний цикл' : 'Среднее включение', duration(val('mean_cycle_seconds')), known ? `${number(s.completed_cycles)} завершённых циклов` : 'Только завершённые циклы') +
-      metric(burner ? 'Короткие циклы' : 'Короткие включения', number(val('short_cycles')), `Продолжительность < ${duration(threshold)}`) +
+      metric(signal.count, number(val('activations')), signal.transition) +
+      metric(signal.time, duration(val('active_seconds')), 'В пределах выбранного периода') +
+      metric(signal.mean, duration(val('mean_cycle_seconds')), known ? `${number(s.completed_cycles)} завершённых циклов` : 'Только завершённые циклы') +
+      metric(signal.short, number(val('short_cycles')), `Продолжительность < ${duration(threshold)}`) +
       metric('Доля активности', finite(val('duty_percent')) ? number(s.duty_percent) + ' %' : 'Нет данных', 'От времени с достоверными данными') +
-      metric('Средняя модуляция', finite(val('modulation_percent')) ? number(s.modulation_percent) + ' %' : 'Нет данных', burner ? 'С учётом времени горения' : 'С учётом времени активности') + '</div>';
+      (relay ? '' : metric('Средняя модуляция', finite(val('modulation_percent')) ? number(s.modulation_percent) + ' %' : 'Нет данных', burner ? 'С учётом времени работы горелки' : 'С учётом времени активности')) + '</div>';
     const line = (name, value) => `<div class="bs-source"><span>${esc(name)}</span><strong>${esc(value || 'Нет данных')}</strong></div>`;
-    const source = boiler.source || {};
+    const priorPeriods = Array.isArray(boiler.previous_sources) ? boiler.previous_sources : [];
+    const priorRows = (state.data ? priorPeriods : []).map(previous => {
+      const observed = previous.summary || {};
+      const priorSignal = operatingSignals[previous.signal_kind] || historicalSignals[previous.signal_kind];
+      const end = finite(previous.ended_at) ? ` · до ${formatStamp(previous.ended_at * 1000, this._hass)}` : '';
+      return line((priorSignal?.label || 'Прежний сигнал ZONT') + end,
+        `${priorSignal?.time || 'Время активности'} ${duration(observed.active_seconds)} · ${priorSignal?.count || 'Переходы выкл. → вкл.'} ${number(observed.activations)} · ${duration(observed.known_seconds)} с данными`);
+    }).join('');
+    const priorContent = priorRows ? priorRows + '<small>Прежний сигнал ZONT мог отражать состояние контура или горелки. Наблюдения по каждому источнику показаны отдельно.</small>'
+      : state.loading && priorPeriods.length ? '<small>Загружаю историю выбранного периода…</small>' : '';
+    const previous = priorContent ? `<details class="ht-card" data-detail="statistics-previous-${selected}"><summary>История по прежним источникам</summary><div class="ht-detail">${priorContent}</div></details>` : '';
     const notification = data.notification_status === 'unsupported' ? 'Центр не поддерживает события котла' : 'Центр уведомлений не подключён';
+    const modulation = operating ? work?.reading : finite(boiler.current?.modulation) ? `${number(boiler.current.modulation)} %` : null;
     const diagnostics = `<details class="ht-card" data-detail="statistics-${selected}"><summary>Источники и качество данных</summary><div class="ht-detail">` +
-      line('Сигнал', kind) + line(burner ? 'Источник сигнала пламени' : 'Источник состояния контура', source.entity_id) + line('Источник модуляции', source.modulation_entity_id) +
-      line('Доступность контроллера', source.online_entity_id) + line('Разделение отопления и ГВС', source.mode_entity_id ? 'Есть источник режима' : 'Нет подтверждённого режима горелки') +
-      line(stale ? 'Модуляция в последних данных' : 'Модуляция сейчас', finite(boiler.current?.modulation) ? number(boiler.current.modulation) + ' %' : null) +
-      line('Время с модуляцией', duration(val('modulation_known_seconds'))) +
+      line('Сигнал', signal.label) + line('Сущность', source.entity_id) +
+      (operating && work?.reason ? line('Текущее показание', work.reason) : '') +
+      (relay ? '' : line('Доступность контроллера', source.online_entity_id) + line('Разделение отопления и ГВС', source.mode_entity_id ? 'Есть источник режима' : 'Нет подтверждённого режима горелки') +
+        (operating ? '' : line('Источник модуляции', source.modulation_entity_id)) +
+        line(stale && !operating ? 'Модуляция в последних данных' : 'Модуляция сейчас', modulation) +
+        line('Время с модуляцией', duration(val('modulation_known_seconds')))) +
       line('Короткий цикл', `< ${duration(threshold)} · порог в параметрах интеграции`) +
       line('Уведомления', notification) +
       '<small>Состояние при запуске HA и после потери связи не считается включением. Разрывы исключены из времени наблюдения. При редком опросе короткое включение может не попасть в историю.</small></div></details>';
@@ -219,9 +261,10 @@
     const refresh = `<div class="${state.error ? 'bs-note warn' : 'bs-coverage'}" role="status">${refreshText}</div>`;
     const warnings = Array.isArray(boiler.warnings) ? boiler.warnings.filter(Boolean).map(w => `<div class="bs-note">${esc(w)}</div>`).join('') : '';
     return base + `<div class="bs-head"><strong>${esc(boiler.name)}</strong><span class="bs-live">${esc(live)}</span></div>` +
+      (operating ? `<div class="bs-coverage">${operating.meaning}</div>` : '') +
       `<div class="bs-note${tone}" role="status">${status}</div>` + refresh +
       `<div class="bs-coverage">Учтено ${number(known ? s.coverage_percent : 0)} % периода · ${duration(known ? s.known_seconds : 0)} с данными</div>` + metrics +
-      `<section class="ht-card ht-pad"><div class="ht-head">${burner ? 'Розжиги' : 'Включения'} по интервалам</div>${this._boilerCountChart(s, burner)}</section>` +
-      warnings + diagnostics + equipment;
+      `<section class="ht-card ht-pad"><div class="ht-head">${signal.count} по интервалам</div>${this._boilerCountChart(s, signal)}</section>` +
+      `<div>${previous}</div><div>${warnings}</div>` + diagnostics + equipment;
   };
 })();

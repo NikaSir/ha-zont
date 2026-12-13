@@ -17,6 +17,9 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 SERVICE = ROOT / "custom_components/zont_local/boiler_statistics.py"
 NOW = 2_000_000.0
+MODULATION = "sensor.main_modulation"
+RELAY = "binary_sensor.reserve_relay_8"
+ONLINE = "binary_sensor.online"
 
 
 def module(name, **values):
@@ -32,6 +35,11 @@ class State:
         self.attributes = attributes
         self.last_updated = datetime.fromtimestamp(at, timezone.utc)
         self.last_changed = self.last_updated
+        self.last_reported = self.last_updated
+
+
+def modulation(value, at):
+    return State(value, at, unit_of_measurement="%")
 
 
 def registry_entry(entity_id, original_name, unique_id, *, controller="one"):
@@ -114,7 +122,8 @@ class FakeHass:
         self.bus = FakeBus()
         self.states = StrictStates()
         self.registry = SimpleNamespace(entities={})
-        self.state_listeners, self.heartbeats, self.delayed = [], [], []
+        self.state_listeners, self.report_listeners = [], []
+        self.heartbeats, self.delayed = [], []
         self.tasks = set()
         self.commands = []
         self.drop_writes = False
@@ -151,15 +160,25 @@ class FakeHass:
         self.registry.entities[entity_id].original_device_class = attributes.get("device_class")
         self.states[entity_id] = State(state, self.now, **attributes)
 
-    def emit(self, entity_id, value, *, at=None):
+    def emit(self, entity_id, value, *, at=None, **attributes):
         if at is not None:
             self.now = at
         old = self.states.get(entity_id)
-        new = State(value, self.now, **(old.attributes if old else {}))
+        new = State(value, self.now, **{**(old.attributes if old else {}), **attributes})
+        unchanged = old is not None and old.state == value and old.attributes == new.attributes
+        if old is not None and old.state == value:
+            new.last_changed = old.last_changed
+        if unchanged:
+            new.last_updated = old.last_updated
+            data = {"old_last_reported": old.last_reported, "last_reported": new.last_reported}
+            listeners = self.report_listeners
+        else:
+            data = {"old_state": old}
+            listeners = self.state_listeners
         self.states[entity_id] = new
-        event = SimpleNamespace(data={"entity_id": entity_id, "old_state": old,
-                                      "new_state": new}, time_fired=new.last_updated)
-        for ids, action in tuple(self.state_listeners):
+        event = SimpleNamespace(data={**data, "entity_id": entity_id, "new_state": new},
+                                time_fired=new.last_reported)
+        for ids, action in tuple(listeners):
             if entity_id in ids:
                 action(event)
 
@@ -207,10 +226,12 @@ def install_ha(hass):
            as_utc=lambda value: value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc),
            utc_from_timestamp=lambda value: datetime.fromtimestamp(value, timezone.utc))
 
-    def track_state(_hass, ids, action):
-        item = (set(ids), action)
-        hass.state_listeners.append(item)
-        return lambda: hass.state_listeners.remove(item) if item in hass.state_listeners else None
+    def track(listeners):
+        def register(_hass, ids, action):
+            item = ({ids} if isinstance(ids, str) else set(ids), action)
+            listeners.append(item)
+            return lambda: listeners.remove(item) if item in listeners else None
+        return register
 
     def track_time(_hass, action, interval, **kwargs):
         hass.heartbeats.append(action)
@@ -224,7 +245,8 @@ def install_ha(hass):
         action(hass)
         return lambda: None
 
-    module("homeassistant.helpers.event", async_track_state_change_event=track_state,
+    module("homeassistant.helpers.event", async_track_state_change_event=track(hass.state_listeners),
+           async_track_state_report_event=track(hass.report_listeners),
            async_track_time_interval=track_time, async_call_later=later)
     module("homeassistant.helpers.start", async_at_started=started)
     module("homeassistant.components.websocket_api",
@@ -267,14 +289,19 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(self.directory.cleanup)
         self.hass = FakeHass(self.directory.name)
         install_ha(self.hass)
+        self.entry = Entry()
         self.hass.add("binary_sensor.main", "Основной Состояние", "main_boiler", "off", device_class="heat")
         self.hass.add("binary_sensor.reserve", "Резервный Состояние", "reserve_boiler", "off", device_class="heat")
-        self.hass.add("binary_sensor.online", "Связь с контроллером", "controller_online", "on", device_class="connectivity")
-        self.hass.add("sensor.modulation", "еBUS Основной №2 Модуляция", "main_modulation", "0", unit_of_measurement="%")
+        self.hass.add(ONLINE, "Связь с контроллером", "controller_online", "on", device_class="connectivity")
+        self.hass.add(MODULATION, "еBUS Основной №2 Модуляция", "main_modulation", "0", unit_of_measurement="%")
+        self.hass.add(RELAY, "ZONT Реле 8", self.entry.entry_id + "_relay_8", "off")
+        self.hass.registry.entities[RELAY].platform = "zont_local"
+        self.hass.registry.entities[RELAY].config_entry_id = self.entry.entry_id
+        self.hass.registry.entities[RELAY].device_id = None
         sys.path.insert(0, str(ROOT / "custom_components"))
         sys.modules.pop("zont_local.boiler_statistics", None)
         self.service = importlib.import_module("zont_local.boiler_statistics")
-        self.entry = Entry()
+        self.service.MAIN_MODULATION_ENTITY = MODULATION
         self.manager = None
 
     async def asyncTearDown(self):
@@ -290,29 +317,41 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
     def main(self):
         return self.manager.snapshot(1)["boilers"][0]
 
+    def reserve(self):
+        return self.manager.snapshot(1)["boilers"][1]
+
+    def recorder_run(self, start, end=None, crashed=False):
+        stamp = lambda value: datetime.fromtimestamp(value, timezone.utc)
+        return SimpleNamespace(start=stamp(start), end=stamp(end) if end is not None else None,
+                               closed_incorrect=crashed)
+
+    async def report(self, entity_id, value, at, **attributes):
+        self.hass.emit(entity_id, value, at=at, **attributes)
+        await self.hass.flush()
+
     async def test_unavailable_online_never_turns_stale_circuit_state_into_runtime(self):
-        self.hass.states["binary_sensor.online"].state = "off"
+        self.hass.states[ONLINE].state = "off"
         self.hass.states["binary_sensor.main"].state = "on"
+        self.hass.states[MODULATION].state = "50"
         await self.start()
-        await self.hass.heartbeat(NOW + 300)
+        await self.hass.heartbeat(NOW + 60)
         boiler = self.main()
-        self.assertEqual(boiler["signal_kind"], "activity")
+        self.assertEqual(boiler["signal_kind"], "ebus_modulation")
         self.assertIsNone(boiler["current"]["active"])
         self.assertIsNone(boiler["summary"]["activations"])
         self.assertEqual(boiler["summary"]["known_seconds"], 0)
+        self.assertIs(self.reserve()["current"]["active"], False)
 
     async def test_same_poll_disconnect_is_batched_before_activation_is_decided(self):
         await self.start()
-        self.hass.emit("binary_sensor.main", "on", at=NOW + 10)
-        self.hass.emit("binary_sensor.online", "off", at=NOW + 10.4)
+        self.hass.emit(MODULATION, "45", at=NOW + 10)
+        self.hass.emit(ONLINE, "off", at=NOW + 10.4)
         await self.hass.flush()
-        self.hass.emit("binary_sensor.online", "on", at=NOW + 50)
-        self.hass.emit("binary_sensor.main", "on", at=NOW + 50)
+        self.hass.emit(ONLINE, "on", at=NOW + 50)
+        self.hass.emit(MODULATION, "45", at=NOW + 50)
         await self.hass.flush()
-        self.hass.emit("binary_sensor.main", "off", at=NOW + 70)
-        await self.hass.flush()
-        self.hass.emit("binary_sensor.main", "on", at=NOW + 100)
-        await self.hass.flush()
+        await self.report(MODULATION, "0", NOW + 70)
+        await self.report(MODULATION, "45", NOW + 100)
         await self.hass.heartbeat(NOW + 120)
         summary = self.main()["summary"]
         self.assertEqual(summary["activations"], 1)
@@ -321,73 +360,133 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_disconnect_and_recovery_within_batch_still_break_cycle(self):
         await self.start()
-        self.hass.emit("binary_sensor.main", "on", at=NOW + 10)
+        await self.report(MODULATION, "45", NOW + 10)
+        self.hass.emit(ONLINE, "off", at=NOW + 20)
+        self.hass.emit(ONLINE, "on", at=NOW + 20.5)
         await self.hass.flush()
-        self.hass.emit("binary_sensor.online", "off", at=NOW + 20)
-        self.hass.emit("binary_sensor.online", "on", at=NOW + 20.5)
-        await self.hass.flush()
-        self.hass.emit("binary_sensor.main", "off", at=NOW + 60)
-        await self.hass.flush()
+        await self.report(MODULATION, "0", NOW + 60)
+        await self.hass.heartbeat(NOW + 61)
         self.assertEqual(self.main()["summary"]["completed_cycles"], 0)
 
     async def test_reconnect_does_not_arm_cached_off_before_fresh_activity_arrives(self):
         await self.start()
-        self.hass.emit("binary_sensor.online", "off", at=NOW + 10)
-        await self.hass.flush()
-        self.hass.emit("binary_sensor.online", "on", at=NOW + 20)
-        await self.hass.flush()
+        await self.report(ONLINE, "off", NOW + 10)
+        await self.report(ONLINE, "on", NOW + 20)
         self.assertIsNone(self.main()["current"]["active"])
-        self.hass.emit("binary_sensor.main", "on", at=NOW + 25)
-        await self.hass.flush()
+        await self.report(MODULATION, "45", NOW + 25)
         await self.hass.heartbeat(NOW + 60)
         self.assertEqual(self.main()["summary"]["activations"], 0)
         self.assertEqual(self.main()["summary"]["active_seconds"], 35)
 
     async def test_historical_reconnect_waits_for_fresh_activity_observation(self):
         self.hass.history = {
-            "binary_sensor.main": [State("off", NOW - 100), State("on", NOW - 25)],
-            "binary_sensor.online": [State("on", NOW - 100), State("off", NOW - 90), State("on", NOW - 30)],
+            MODULATION: [modulation("0", NOW - 100), modulation("45", NOW - 25)],
+            ONLINE: [State("on", NOW - 100), State("off", NOW - 90), State("on", NOW - 30)],
         }
-        self.hass.runs = [SimpleNamespace(start=datetime.fromtimestamp(NOW - 200, timezone.utc), end=None, closed_incorrect=False)]
+        self.hass.runs = [self.recorder_run(NOW - 200)]
         await self.start()
         self.assertEqual(self.main()["summary"]["activations"], 0)
         self.assertAlmostEqual(self.main()["summary"]["active_seconds"], 25, places=3)
 
+    async def test_recorder_same_poll_disconnect_does_not_create_an_activation(self):
+        self.hass.history = {
+            MODULATION: [modulation("0", NOW - 80), modulation("45", NOW - 60),
+                         modulation("45", NOW - 35), modulation("0", NOW - 10)],
+            ONLINE: [State("on", NOW - 80), State("off", NOW - 59.6), State("on", NOW - 40)],
+        }
+        self.hass.runs = [self.recorder_run(NOW - 100)]
+        await self.start()
+        summary = self.main()["summary"]
+        self.assertEqual(summary["activations"], 0)
+        self.assertEqual(summary["completed_cycles"], 0)
+        self.assertAlmostEqual(summary["active_seconds"], 25, places=3)
+
     async def test_ambiguous_controller_sources_are_not_silently_selected(self):
-        self.hass.add("binary_sensor.other_main", "Основной Состояние", "other_boiler", "on", controller="two", device_class="heat")
+        self.hass.add("binary_sensor.second_online", "Связь с контроллером", "another_online", "on", device_class="connectivity")
         await self.start()
         await self.hass.heartbeat(NOW + 60)
         boiler = self.main()
-        self.assertIsNone(boiler["source"]["entity_id"])
+        self.assertIsNone(boiler["source"]["online_entity_id"])
         self.assertIsNone(boiler["summary"]["activations"])
         self.assertTrue(boiler["source"]["reason"])
 
     async def test_online_from_another_controller_cannot_authorize_activity(self):
-        self.hass.registry.entities["binary_sensor.online"].device_id = "controller-two"
-        self.hass.registry.entities["binary_sensor.online"].config_entry_id = "upstream-two"
+        self.hass.registry.entities[ONLINE].device_id = "controller-two"
+        self.hass.registry.entities[ONLINE].config_entry_id = "upstream-two"
         await self.start()
         await self.hass.heartbeat(NOW + 60)
         self.assertIsNone(self.main()["source"]["online_entity_id"])
         self.assertEqual(self.main()["summary"]["known_seconds"], 0)
 
-    async def test_modulation_zero_is_preserved_and_reserve_never_borrows_it(self):
+    async def test_overview_sources_measure_two_independent_cycles_and_ignore_contours(self):
         self.hass.states["binary_sensor.main"].state = "on"
         self.hass.states["binary_sensor.reserve"].state = "on"
         await self.start()
-        await self.hass.heartbeat(NOW + 60)
-        boilers = self.manager.snapshot(1)["boilers"]
-        self.assertEqual(boilers[0]["summary"]["modulation_percent"], 0)
-        self.assertIsNone(boilers[1]["summary"]["modulation_percent"])
+        self.assertEqual(self.main()["current"], {"active": False, "modulation": 0})
+        self.assertEqual(self.reserve()["current"], {"active": False, "modulation": None})
+        await self.report(MODULATION, "1,5", NOW + 10)
+        await self.report(RELAY, "on", NOW + 20)
+        await self.report(MODULATION, "60", NOW + 30)
+        await self.report(MODULATION, "0", NOW + 50)
+        await self.report(RELAY, "off", NOW + 65)
+        await self.hass.heartbeat(NOW + 80)
+        gas, electric = self.manager.snapshot(1)["boilers"]
+        self.assertEqual((gas["signal_kind"], electric["signal_kind"]), ("ebus_modulation", "relay_8"))
+        self.assertEqual((gas["source"]["entity_id"], electric["source"]["entity_id"]), (MODULATION, RELAY))
+        for boiler, expected in ((gas, 40), (electric, 45)):
+            summary = boiler["summary"]
+            self.assertEqual(summary["activations"], 1)
+            self.assertEqual(summary["completed_cycles"], 1)
+            self.assertEqual(summary["active_seconds"], expected)
+            self.assertEqual(summary["mean_cycle_seconds"], expected)
+            self.assertAlmostEqual(summary["known_seconds"], 80, places=3)
+        self.assertEqual(gas["summary"]["modulation_percent"], 30.75)
+        self.assertIsNone(electric["summary"]["modulation_percent"])
+
+    async def test_reports_in_one_batch_keep_each_confirmed_transition(self):
+        await self.start()
+        for offset, gas, electric in ((10, "45", "on"), (10.4, "0", "off"),
+                                      (10.5, "30", "on"), (10.8, "0", "off")):
+            self.hass.emit(MODULATION, gas, at=NOW + offset)
+            self.hass.emit(RELAY, electric, at=NOW + offset)
+        await self.hass.flush()
+        await self.hass.heartbeat(NOW + 20)
+        for boiler in self.manager.snapshot(1)["boilers"]:
+            with self.subTest(role=boiler["id"]):
+                summary = boiler["summary"]
+                self.assertEqual(summary["activations"], 2)
+                self.assertEqual(summary["completed_cycles"], 2)
+                self.assertAlmostEqual(summary["active_seconds"], 0.7, places=3)
+
+    async def test_missing_eight_never_binds_a_similar_relay_or_contour(self):
+        for suffix, unique_id, config_entry in (
+            ("7", self.entry.entry_id + "_relay_7", self.entry.entry_id),
+            ("other", "other-entry_relay_8", "other-entry"),
+            ("foreign", self.entry.entry_id + "_relay_8", "other-entry"),
+        ):
+            self.hass.add("binary_sensor.relay_" + suffix, "ZONT Реле 8", unique_id, "on")
+            entity = self.hass.registry.entities["binary_sensor.relay_" + suffix]
+            entity.platform = "zont_local"
+            entity.config_entry_id = config_entry
+        self.hass.registry.entities[RELAY].disabled_by = "user"
+        self.hass.states["binary_sensor.reserve"].state = "on"
+        await self.start()
+        await self.hass.heartbeat(NOW + 30)
+        boiler = self.reserve()
+        self.assertEqual(boiler["signal_kind"], "relay_8")
+        self.assertIsNone(boiler["source"]["entity_id"])
+        self.assertIsNone(boiler["current"]["active"])
+        self.assertEqual(boiler["summary"]["known_seconds"], 0)
 
     async def test_restart_preserves_previous_cycle_but_excludes_offline_gap(self):
         await self.start()
-        for at, state in ((NOW + 10, "on"), (NOW + 70, "off")):
-            self.hass.emit("binary_sensor.main", state, at=at)
-            await self.hass.flush()
+        for at, state in ((NOW + 10, "45"), (NOW + 70, "0")):
+            await self.report(MODULATION, state, at)
         await self.hass.heartbeat(NOW + 80)
         await self.service.async_unload_statistics(self.hass)
         self.hass.now = NOW + 680
-        self.hass.states["binary_sensor.main"] = State("on", self.hass.now, device_class="heat")
+        self.hass.states[MODULATION] = modulation("45", self.hass.now)
+        self.hass.states[RELAY] = State("off", self.hass.now)
         await self.start()
         await self.hass.heartbeat(NOW + 740)
         summary = self.main()["summary"]
@@ -396,36 +495,187 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertAlmostEqual(summary["active_seconds"], 120, places=3)
         self.assertLessEqual(summary["known_seconds"], 141)
 
-    async def test_source_replacement_invalidates_previous_activity_history(self):
+    async def test_source_replacement_keeps_prior_summary_and_starts_a_new_baseline(self):
         await self.start()
-        self.hass.emit("binary_sensor.main", "on", at=NOW + 10)
-        await self.hass.flush()
+        await self.report(MODULATION, "45", NOW + 10)
+        await self.report(MODULATION, "0", NOW + 50)
         await self.hass.heartbeat(NOW + 60)
-        old = self.hass.registry.entities["binary_sensor.main"]
-        old.unique_id, old.id = "replacement_boiler", "replacement-registry-id"
+        old = self.hass.registry.entities[MODULATION]
+        old.unique_id, old.id = "replacement_modulation", "replacement-registry-id"
+        self.hass.states[MODULATION] = modulation("45", NOW + 100)
         await self.hass.heartbeat(NOW + 100)
         await self.hass.heartbeat(NOW + 160)
-        summary = self.main()["summary"]
+        boiler = self.main()
+        summary = boiler["summary"]
         self.assertEqual(summary["activations"], 0)
-        self.assertLessEqual(summary["active_seconds"], 60)
-        self.assertTrue(any("источ" in warning.lower() for warning in self.main()["warnings"]))
+        self.assertAlmostEqual(summary["active_seconds"], 60, places=3)
+        archive, = boiler["previous_sources"]
+        self.assertEqual(archive["signal_kind"], "ebus_modulation")
+        self.assertEqual(archive["summary"]["activations"], 1)
+        self.assertEqual(archive["summary"]["completed_cycles"], 1)
+        self.assertEqual(archive["summary"]["active_seconds"], 40)
+        self.assertEqual(self.hass.recorder.read_count, 1)
 
-    async def test_missing_modulation_state_does_not_replace_activity_source(self):
+    async def test_missing_modulation_keeps_completed_history_but_adds_no_runtime(self):
         await self.start()
-        self.hass.emit("binary_sensor.main", "on", at=NOW + 10)
-        await self.hass.flush()
-        del self.hass.states["sensor.modulation"]
+        await self.report(MODULATION, "45", NOW + 10)
+        await self.report(MODULATION, "0", NOW + 50)
+        del self.hass.states[MODULATION]
+        self.hass.registry.entities[MODULATION].disabled_by = "user"
+        self.hass.states["binary_sensor.main"].state = "on"
         await self.hass.heartbeat(NOW + 60)
         await self.hass.heartbeat(NOW + 120)
-        self.assertEqual(self.main()["summary"]["activations"], 1)
-        self.assertEqual(self.main()["source"]["modulation_entity_id"], "sensor.modulation")
-        self.assertIsNone(self.main()["current"]["modulation"])
+        boiler = self.main()
+        self.assertEqual(boiler["summary"]["activations"], 1)
+        self.assertEqual(boiler["summary"]["active_seconds"], 40)
+        self.assertIsNone(boiler["current"]["active"])
+        self.assertIsNone(boiler["current"]["modulation"])
+
+    async def test_unchanged_reports_extend_coverage_but_staleness_caps_it(self):
+        await self.start()
+        for at in (NOW + 90, NOW + 180):
+            self.hass.emit(MODULATION, "0", at=at)
+            self.hass.emit(RELAY, "off", at=at)
+            await self.hass.flush()
+        self.assertEqual(self.hass.states[MODULATION].last_updated.timestamp(), NOW)
+        self.assertEqual(self.hass.states[MODULATION].last_reported.timestamp(), NOW + 180)
+        await self.hass.heartbeat(NOW + 330)
+        for boiler in self.manager.snapshot(1)["boilers"]:
+            self.assertIsNone(boiler["current"]["active"])
+            self.assertEqual(boiler["summary"]["active_seconds"], 0)
+            self.assertAlmostEqual(boiler["summary"]["known_seconds"], 300, places=3)
+
+    async def test_active_duration_is_capped_between_heartbeats_and_expired_off_is_not_a_cycle(self):
+        await self.start()
+        self.hass.emit(MODULATION, "45", at=NOW + 10)
+        self.hass.emit(RELAY, "on", at=NOW + 10)
+        await self.hass.flush()
+        self.hass.now = NOW + 130
+        for boiler in self.manager.snapshot(1)["boilers"]:
+            self.assertIs(boiler["current"]["active"], True)
+        self.hass.now = NOW + 131
+        for boiler in self.manager.snapshot(1)["boilers"]:
+            self.assertIsNone(boiler["current"]["active"])
+            self.assertEqual(boiler["summary"]["active_seconds"], 120)
+        self.hass.emit(MODULATION, "0", at=NOW + 170)
+        self.hass.emit(RELAY, "off", at=NOW + 170)
+        await self.hass.flush()
+        await self.hass.heartbeat(NOW + 180)
+        for boiler in self.manager.snapshot(1)["boilers"]:
+            summary = boiler["summary"]
+            self.assertEqual(summary["activations"], 1)
+            self.assertEqual(summary["completed_cycles"], 0)
+            self.assertEqual(summary["active_seconds"], 120)
+
+    async def test_first_active_report_after_unobserved_expiry_does_not_count_a_start(self):
+        await self.start()
+        self.hass.emit(MODULATION, "45", at=NOW + 180)
+        self.hass.emit(RELAY, "on", at=NOW + 180)
+        await self.hass.flush()
+        await self.hass.heartbeat(NOW + 225)
+        for boiler in self.manager.snapshot(1)["boilers"]:
+            with self.subTest(role=boiler["id"]):
+                self.assertIs(boiler["current"]["active"], True)
+                self.assertEqual(boiler["summary"]["activations"], 0)
+                self.assertEqual(boiler["summary"]["completed_cycles"], 0)
+                self.assertAlmostEqual(boiler["summary"]["active_seconds"], 45, places=3)
+                self.assertAlmostEqual(boiler["summary"]["known_seconds"], 165, places=3)
+
+    async def test_bad_values_and_restored_states_break_cycle_continuity(self):
+        await self.start()
+        invalid_values = ("unavailable", "unknown", "NaN", "inf", "-1", "101")
+        for offset, value in enumerate(invalid_values, start=1):
+            with self.subTest(modulation=value):
+                await self.report(MODULATION, value, NOW + offset)
+                self.assertIsNone(self.main()["current"]["active"])
+        await self.report(MODULATION, "50", NOW + 20, unit_of_measurement="W")
+        self.assertIsNone(self.main()["current"]["active"])
+        self.hass.emit(MODULATION, "50", at=NOW + 30, unit_of_measurement="%", restored=True)
+        self.hass.emit(RELAY, "on", at=NOW + 30, restored=True)
+        await self.hass.flush()
+        for boiler in self.manager.snapshot(1)["boilers"]:
+            self.assertIsNone(boiler["current"]["active"])
+        await self.report(RELAY, "unavailable", NOW + 35, restored=False)
+        await self.report(MODULATION, "50", NOW + 40, restored=False)
+        await self.report(RELAY, "on", NOW + 40)
+        await self.hass.heartbeat(NOW + 60)
+        for boiler in self.manager.snapshot(1)["boilers"]:
+            self.assertIs(boiler["current"]["active"], True)
+            self.assertEqual(boiler["summary"]["activations"], 0)
+            self.assertAlmostEqual(boiler["summary"]["active_seconds"], 20, places=3)
+
+    async def test_future_states_do_not_establish_coverage_early(self):
+        self.hass.states[MODULATION] = modulation("45", NOW + 100)
+        self.hass.states[RELAY] = State("on", NOW + 100)
+        await self.start()
+        await self.hass.heartbeat(NOW + 60)
+        for boiler in self.manager.snapshot(1)["boilers"]:
+            self.assertIsNone(boiler["current"]["active"])
+            self.assertEqual(boiler["summary"]["known_seconds"], 0)
+
+    async def test_v1_archive_preserves_its_old_totals_and_is_migrated_once(self):
+        path = Path(self.directory.name) / ".storage" / f"zont_local.boiler_statistics.{self.entry.entry_id}"
+        path.parent.mkdir()
+        def old_series(fingerprint, observations):
+            return {"fingerprint": fingerprint, "source_changed_at": None, "backfilled": True,
+                    "samples": [{"at": NOW + offset, "active": active, "modulation": None, "mode": None}
+                                for offset, active in observations]}
+
+        envelope = {"version": 1, "minor_version": 1, "key": path.name,
+                    "data": {"schema": 1, "checkpoint": NOW - 200, "boilers": {
+                        "main": old_series("a" * 64, [(-400, False), (-360, True), (-300, False), (-200, False)]),
+                        "reserve": old_series("b" * 64, [(-350, False), (-310, True), (-250, False), (-200, False)]),
+                    }}}
+        path.write_text(json.dumps(envelope), encoding="utf-8")
+        self.hass.states[MODULATION].state = "45"
+        self.hass.states[RELAY].state = "on"
+        await self.start()
+        await self.hass.heartbeat(NOW + 60)
+        for boiler in self.manager.snapshot(1)["boilers"]:
+            with self.subTest(role=boiler["id"]):
+                self.assertEqual(boiler["summary"]["activations"], 0)
+                self.assertAlmostEqual(boiler["summary"]["active_seconds"], 60, places=3)
+                archive, = boiler["previous_sources"]
+                self.assertEqual(archive["signal_kind"], "legacy")
+                self.assertAlmostEqual(archive["ended_at"], NOW - 200, places=3)
+                self.assertEqual(archive["summary"]["activations"], 1)
+                self.assertEqual(archive["summary"]["completed_cycles"], 1)
+                self.assertEqual(archive["summary"]["active_seconds"], 60)
+        self.assertEqual(self.hass.recorder.read_count, 0)
+        self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["data"]["schema"], 2)
+
+        await self.service.async_unload_statistics(self.hass)
+        self.hass.now = NOW + 300
+        self.hass.registry.entities[RELAY].disabled_by = "user"
+        await self.start()
+        self.assertIsNone(self.reserve()["current"]["active"])
+        for boiler in self.manager.snapshot(1)["boilers"]:
+            archive, = boiler["previous_sources"]
+            self.assertEqual(archive["summary"]["activations"], 1)
+            self.assertEqual(archive["summary"]["active_seconds"], 60)
+        self.assertEqual(self.hass.recorder.read_count, 0)
+        results = []
+        connection = SimpleNamespace(user=SimpleNamespace(is_admin=False,
+            permissions=SimpleNamespace(check_entity=lambda *_args: True)),
+            send_result=lambda _id, result: results.append(result))
+        await self.service.statistics_command(self.hass, connection, {"id": 1})
+        self.assertEqual(results[-1]["boilers"][0]["previous_sources"], [])
+        connection.user.is_admin = True
+        await self.service.statistics_command(self.hass, connection, {"id": 2})
+        self.assertEqual(len(results[-1]["boilers"][0]["previous_sources"]), 1)
+        await self.hass.heartbeat(NOW + 2 * 86400)
+        self.assertEqual(self.main()["previous_sources"], [])
+        archive, = self.manager.snapshot(7)["boilers"][0]["previous_sources"]
+        self.assertEqual(archive["summary"]["active_seconds"], 60)
+        await self.hass.heartbeat(NOW + 32 * 86400)
+        stored = json.loads(path.read_text(encoding="utf-8"))["data"]
+        self.assertEqual(stored["boilers"]["main"]["previous_sources"], [])
 
     async def test_same_timestamp_gap_is_inside_saved_checkpoint_before_restart(self):
         await self.start()
-        self.hass.emit("binary_sensor.online", "off", at=NOW + 10)
-        self.hass.emit("binary_sensor.online", "on", at=NOW + 10)
-        self.hass.emit("binary_sensor.main", "on", at=NOW + 10)
+        self.hass.emit(ONLINE, "off", at=NOW + 10)
+        self.hass.emit(ONLINE, "on", at=NOW + 10)
+        self.hass.emit(MODULATION, "45", at=NOW + 10)
         await self.hass.flush()
         path = next((Path(self.directory.name) / ".storage").iterdir())
         saved = path.read_text()
@@ -434,7 +684,7 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         await self.service.async_unload_statistics(self.hass)
         path.write_text(saved)  # Simulate the last committed checkpoint before a crash.
         self.hass.now = NOW + 1000
-        self.hass.states["binary_sensor.main"] = State("on", self.hass.now, device_class="heat")
+        self.hass.states[MODULATION] = modulation("45", self.hass.now)
         await self.start()
         await self.hass.heartbeat(NOW + 1060)
         self.assertLess(self.main()["summary"]["active_seconds"], 61)
@@ -442,28 +692,45 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
     async def test_first_backfill_does_not_extend_seed_to_full_requested_window(self):
         start = NOW - 31 * 86400
         self.hass.history = {
-            "binary_sensor.main": [State("off", start), State("off", NOW - 300), State("on", NOW - 240), State("off", NOW - 120)],
-            "binary_sensor.online": [State("on", start)],
-            "sensor.modulation": [State("50", NOW - 240)],
+            MODULATION: [modulation("0", start), modulation("0", NOW - 300),
+                         modulation("50", NOW - 240), modulation("0", NOW - 125)],
+            ONLINE: [State("on", start)],
         }
-        self.hass.runs = [SimpleNamespace(start=datetime.fromtimestamp(start - 100, timezone.utc), end=None, closed_incorrect=False)]
+        self.hass.runs = [self.recorder_run(start - 100)]
         await self.start()
         summary = self.main()["summary"]
         self.assertEqual(summary["activations"], 1)
         self.assertEqual(summary["completed_cycles"], 1)
         self.assertLessEqual(summary["known_seconds"], 301)
-        self.assertEqual(summary["active_seconds"], 120)
+        self.assertEqual(summary["active_seconds"], 115)
+
+    async def test_sparse_recorder_data_cannot_confirm_runtime_or_cycles_through_expiry(self):
+        self.hass.history = {
+            MODULATION: [modulation("0", NOW - 500), modulation("50", NOW - 450),
+                         modulation("0", NOW - 200)],
+            ONLINE: [State("on", NOW - 500)],
+            RELAY: [State("off", NOW - 500), State("on", NOW - 450), State("off", NOW - 200)],
+        }
+        self.hass.runs = [self.recorder_run(NOW - 600)]
+        await self.start()
+        for boiler in self.manager.snapshot(1)["boilers"]:
+            with self.subTest(role=boiler["id"]):
+                summary = boiler["summary"]
+                self.assertEqual(summary["activations"], 1)
+                self.assertEqual(summary["completed_cycles"], 0)
+                self.assertAlmostEqual(summary["active_seconds"], 120, places=3)
+                self.assertAlmostEqual(summary["known_seconds"], 290, places=3)
 
     async def test_recorder_restart_boundary_breaks_an_apparent_off_to_on_edge(self):
         self.hass.history = {
-            "binary_sensor.main": [State("off", NOW - 600), State("on", NOW - 100)],
-            "binary_sensor.online": [State("on", NOW - 600), State("on", NOW - 100)],
+            MODULATION: [modulation("0", NOW - 600), modulation("45", NOW - 100)],
+            ONLINE: [State("on", NOW - 600), State("on", NOW - 100)],
         }
         self.hass.runs = [
-            SimpleNamespace(start=datetime.fromtimestamp(NOW - 1000, timezone.utc), end=datetime.fromtimestamp(NOW - 500, timezone.utc), closed_incorrect=False),
-            SimpleNamespace(start=datetime.fromtimestamp(NOW - 110, timezone.utc), end=None, closed_incorrect=False),
+            self.recorder_run(NOW - 1000, NOW - 500),
+            self.recorder_run(NOW - 110),
         ]
-        self.hass.states["binary_sensor.main"].state = "on"
+        self.hass.states[MODULATION].state = "45"
         await self.start()
         summary = self.main()["summary"]
         self.assertEqual(summary["activations"], 0)
@@ -489,32 +756,37 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         await self.service.async_unload_statistics(self.hass)
         self.hass.history_error = None
         self.hass.now = NOW + 240
+        self.hass.states[MODULATION] = modulation("0", self.hass.now)
+        self.hass.states[RELAY] = State("off", self.hass.now)
         self.hass.history = {
-            "binary_sensor.main": [State("off", NOW - 300), State("on", NOW - 240), State("off", NOW - 120)],
-            "binary_sensor.online": [State("on", NOW - 300)],
+            MODULATION: [modulation("0", NOW - 300), modulation("50", NOW - 240),
+                         modulation("0", NOW - 125)],
+            ONLINE: [State("on", NOW - 300)],
         }
-        self.hass.runs = [SimpleNamespace(start=datetime.fromtimestamp(NOW - 600, timezone.utc), end=None, closed_incorrect=False)]
+        self.hass.runs = [self.recorder_run(NOW - 600)]
         await self.start()
         self.assertEqual(self.hass.recorder.read_count, 2,
                          "Reload must retry the previously failed history bootstrap")
         summary = self.main()["summary"]
         self.assertEqual(summary["activations"], 1)
         self.assertEqual(summary["completed_cycles"], 1)
-        self.assertEqual(summary["active_seconds"], 120)
+        self.assertEqual(summary["active_seconds"], 115)
         self.assertEqual(self.manager.snapshot(1)["collection_status"], "collecting")
         for offset in (300, 360):
             await self.hass.heartbeat(NOW + offset)
         self.assertEqual(self.hass.recorder.read_count, 2)
 
-    async def test_websocket_rejects_access_without_permission_to_modulation(self):
+    async def test_websocket_requires_permission_to_both_operating_sources(self):
         await self.start()
         results, errors = [], []
         connection = SimpleNamespace(user=SimpleNamespace(is_admin=False,
-            permissions=SimpleNamespace(check_entity=lambda entity, policy: entity != "sensor.modulation")),
+            permissions=SimpleNamespace()),
             send_result=lambda *args: results.append(args), send_error=lambda *args: errors.append(args))
-        await self.service.statistics_command(self.hass, connection, {"id": 1, "days": 1})
+        for denied in (MODULATION, ONLINE, RELAY):
+            connection.user.permissions.check_entity = lambda entity, policy: entity != denied
+            await self.service.statistics_command(self.hass, connection, {"id": 1, "days": 1})
         self.assertFalse(results)
-        self.assertEqual(errors[0][1], "unauthorized")
+        self.assertEqual([error[1] for error in errors], ["unauthorized"] * 3)
         connection.user.permissions.check_entity = lambda *_args: True
         await self.service.statistics_command(self.hass, connection, {"id": 2, "days": 7})
         self.assertEqual(results[0][1]["days"], 7)
@@ -571,6 +843,7 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         await self.service.async_unload_statistics(self.hass)
         self.assertFalse(self.hass.heartbeats)
         self.assertFalse(self.hass.state_listeners)
+        self.assertFalse(self.hass.report_listeners)
         self.assertFalse(self.hass.delayed)
 
     async def test_notifications_are_status_only_and_options_are_read_dynamically(self):
@@ -584,11 +857,11 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_live_events_during_backfill_survive_without_duplicate_activation(self):
         self.hass.history = {
-            "binary_sensor.main": [State("off", NOW - 100)],
-            "binary_sensor.online": [State("on", NOW - 100)],
+            MODULATION: [modulation("0", NOW - 100)],
+            ONLINE: [State("on", NOW - 100)],
         }
-        self.hass.runs = [SimpleNamespace(start=datetime.fromtimestamp(NOW - 200, timezone.utc), end=None, closed_incorrect=False)]
-        self.hass.recorder.before_read = lambda: self.hass.emit("binary_sensor.main", "on", at=NOW + 10)
+        self.hass.runs = [self.recorder_run(NOW - 200)]
+        self.hass.recorder.before_read = lambda: self.hass.emit(MODULATION, "45", at=NOW + 10)
         await self.start()
         await self.hass.flush()
         await self.hass.heartbeat(NOW + 60)
@@ -597,21 +870,20 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_incorrectly_closed_recorder_run_does_not_count_crash_downtime(self):
         self.hass.history = {
-            "binary_sensor.main": [State("on", NOW - 600), State("on", NOW - 500)],
-            "binary_sensor.online": [State("on", NOW - 600)],
+            MODULATION: [modulation("45", NOW - 600), modulation("45", NOW - 500)],
+            ONLINE: [State("on", NOW - 600)],
         }
-        self.hass.runs = [SimpleNamespace(start=datetime.fromtimestamp(NOW - 1000, timezone.utc),
-            end=datetime.fromtimestamp(NOW - 100, timezone.utc), closed_incorrect=True)]
+        self.hass.runs = [self.recorder_run(NOW - 1000, NOW - 100, crashed=True)]
         await self.start()
-        self.assertEqual(self.main()["summary"]["active_seconds"], 100)
+        self.assertAlmostEqual(self.main()["summary"]["active_seconds"], 100, places=3)
 
     async def test_retention_keeps_boundary_predecessor_and_discards_older_transitions(self):
         await self.start()
         for day in range(1, 34):
-            self.hass.emit("binary_sensor.main", "on", at=NOW + day * 86400)
-            await self.hass.flush()
-            self.hass.emit("binary_sensor.main", "off", at=NOW + day * 86400 + 60)
-            await self.hass.flush()
+            at = NOW + day * 86400
+            await self.report(MODULATION, "0", at)
+            await self.report(MODULATION, "45", at + 10)
+            await self.report(MODULATION, "0", at + 60)
         await self.hass.heartbeat(NOW + 34 * 86400)
         path = next((Path(self.directory.name) / ".storage").iterdir())
         samples = json.loads(path.read_text())["data"]["boilers"]["main"]["samples"]
@@ -625,7 +897,7 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(hasattr(self.manager, "async_snapshot"),
                         "WebSocket calculations must run outside the HA event loop")
         def mutate_after_capture():
-            self.hass.emit("binary_sensor.main", "on", at=NOW + 100)
+            self.hass.emit(MODULATION, "45", at=NOW + 100)
             self.manager._flush_batch()
         self.hass.before_executor = mutate_after_capture
         snapshot = await self.manager.async_snapshot(1)
@@ -653,28 +925,30 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertGreaterEqual(saved["checkpoint"], NOW + 90)
         self.assertIsNone(saved["boilers"]["main"]["samples"][-1]["active"])
 
-    async def test_source_changes_during_save_allow_empty_journals(self):
+    async def test_source_changes_during_save_keep_archive_and_replacement_consistent(self):
         await self.start()
+        await self.report(MODULATION, "45", NOW + 10)
+        await self.report(MODULATION, "0", NOW + 50)
         gate = self.hass.write_gate = asyncio.Event()
         self.hass.now = NOW + 60
         self.manager._heartbeat(datetime.fromtimestamp(self.hass.now, timezone.utc))
         await asyncio.wait_for(self.hass.write_started.wait(), timeout=1)
-        for role in ("main", "reserve"):
-            entry = self.hass.registry.entities["binary_sensor." + role]
-            entry.unique_id = "new_" + role + "_boiler"
-            entry.id = "new_" + role + "_registry"
+        for entity_id in (MODULATION, RELAY):
+            self.hass.registry.entities[entity_id].id = "replacement-" + entity_id
         self.manager._registry_changed(SimpleNamespace(data={}))
         gate.set()
         await self.hass.drain()
         path = next((Path(self.directory.name) / ".storage").iterdir())
         saved = json.loads(path.read_text())["data"]
         self.assertGreaterEqual(saved["checkpoint"], NOW + 60)
-        self.assertEqual(saved["boilers"]["main"]["samples"], [])
-        self.assertEqual(saved["boilers"]["reserve"]["samples"], [])
+        for role in ("main", "reserve"):
+            self.assertEqual(len(saved["boilers"][role]["previous_sources"]), 1)
         self.assertIsNone(self.manager.storage_error)
         await self.hass.flush()
-        await self.hass.heartbeat(NOW + 120)
-        self.assertLessEqual(self.main()["summary"]["known_seconds"], 60)
+        await self.hass.heartbeat(NOW + 119)
+        boiler = self.main()
+        self.assertLessEqual(boiler["summary"]["known_seconds"], 60)
+        self.assertEqual(boiler["previous_sources"][0]["summary"]["active_seconds"], 40)
 
 
 class OptionsTests(unittest.IsolatedAsyncioTestCase):

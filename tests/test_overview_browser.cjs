@@ -227,9 +227,10 @@ async function mountOverviewFixture(page,width,light) {
       activations:i%4,known_seconds:i===3?0:3600,
      }))};
     return {days:request.days,generated_at:new Date().toISOString(),short_cycle_seconds:180,notification_status:'unavailable',
-     boilers:[{id:'main',name:'Основной котёл',signal_kind:'activity',source:{entity_id:'binary_sensor.main',modulation_entity_id:'sensor.modulation',online_entity_id:'binary_sensor.online'},
-      current:{active:true,modulation:17},summary,warnings:[]},
-      {id:'reserve',name:'Резервный котёл',signal_kind:'activity',source:{entity_id:'binary_sensor.reserve',online_entity_id:'binary_sensor.online'},current:{active:false,modulation:null},
+     boilers:[{id:'main',name:'Основной котёл',signal_kind:'ebus_modulation',source:{entity_id:'sensor.modulation',modulation_entity_id:'sensor.modulation',online_entity_id:'binary_sensor.online'},
+      current:{active:true,modulation:17},summary,warnings:[],previous_sources:[{signal_kind:'legacy',ended_at:start+(end-start)*.1,
+       summary:{activations:3,active_seconds:600,known_seconds:1800}}]},
+      {id:'reserve',name:'Резервный котёл',signal_kind:'relay_8',source:{entity_id:'binary_sensor.reserve_relay'},current:{active:false,modulation:null},
        summary:{...summary,activations:0,active_seconds:0,completed_cycles:0,mean_cycle_seconds:null,duty_percent:0,modulation_percent:null},warnings:[]}]};
    };
    panel._panel={config:{source:{platforms:['zont']},zone_entities:['climate.a','climate.b'],zone_sensors:[{entity_id:'sensor.hall_temperature',label:'Тамбур'}],heating_outlets:[{entity_id:'switch.socket_wf4',label:'Тамбур · WF4',on_below:8,off_above:10},{entity_id:'switch.socket_wf2',label:'Веранда · WF2',on_below:8,off_above:10},{entity_id:'switch.socket_wf3',label:'Веранда · WF3',on_below:8,off_above:10}]}};
@@ -788,23 +789,42 @@ async function mountOverviewFixture(page,width,light) {
     assert.equal(await page.locator('zont-local-panel #zont-tabs button').count(),5);
     assert.equal(await view.locator('[data-equipment-section]').count(),1);
     assert.equal(await view.getByText('Оборудование',{exact:true}).count(),1);
-    assert.ok(await view.getByText('Нет подтверждённых данных о пламени. Тактование горелки не оценивается.',{exact:false}).isVisible());
+    assert.ok(await metrics.getByText('Время работы горелки',{exact:true}).isVisible());
     assert.equal(await page.locator('zont-local-panel #zont-tabs [data-tab="equipment"]').count(),0);
     await assertFits(view,'statistics metrics');
+    const previous=view.locator('[data-detail="statistics-previous-main"]');
+    await previous.locator('summary').click();
+    assert.ok(await previous.getByText('Прежний сигнал ZONT',{exact:false}).first().isVisible());
+    await assertFits(view,'statistics with expanded earlier observations');
     const diagnostics=view.locator('[data-detail="statistics-main"]');
     await diagnostics.locator('summary').click();
     await page.evaluate(()=>{
-     window.statsDetails=window.testPanel.shadowRoot.querySelector('[data-detail="statistics-main"]');
-     window.testPanel._render();
+     const panel=window.testPanel;
+     window.statsDetails=panel.shadowRoot.querySelector('[data-detail="statistics-main"]');
+     window.previousStatsDetails=panel.shadowRoot.querySelector('[data-detail="statistics-previous-main"]');
+     panel._render();
     });
     assert.ok(await diagnostics.evaluate(node=>node.open&&node===window.statsDetails),'statistics retains open details and DOM');
     await view.locator('[data-bs-days="7"]').click();
     await page.waitForFunction(()=>window.testPanel.__bsData?.data?.days===7&&!window.testPanel.__bsData.loading);
+    await page.evaluate(()=>{
+     const panel=window.testPanel;
+     const callWS=panel.hass.callWS;
+     panel.hass={...panel.hass,callWS:request=>request.type==='zont_local/boiler_statistics'&&request.days===30
+      ? new Promise(resolve=>{window.finishStatisticsPeriod=()=>resolve(callWS(request));}) : callWS(request)};
+    });
     await view.locator('[data-bs-days="30"]').click();
-    await page.waitForFunction(()=>window.testPanel.__bsData?.data?.days===30&&!window.testPanel.__bsData.loading);
-    assert.ok(await diagnostics.evaluate(node=>node.open),'period switch preserves disclosure');
+    await previous.getByText('Загружаю историю выбранного периода…').waitFor();
+    assert.ok(await diagnostics.evaluate(node=>node.open&&node===window.statsDetails),'pending period preserves diagnostics');
+    assert.ok(await previous.evaluate(node=>node.open&&node===window.previousStatsDetails),'pending period preserves the archive disclosure');
+    await page.evaluate(()=>window.finishStatisticsPeriod());
+    await page.waitForFunction(()=>window.testPanel.shadowRoot.querySelectorAll('.bs-chart rect').length===30);
+    assert.ok(await diagnostics.evaluate(node=>node.open&&node===window.statsDetails),'period switch preserves diagnostics');
+    assert.ok(await previous.evaluate(node=>node.open&&node===window.previousStatsDetails),'period switch preserves the archive disclosure');
     await view.locator('[data-bs-boiler="reserve"]').click();
     await view.locator('.bs-head').getByText('Резервный котёл',{exact:true}).waitFor();
+    assert.ok(await metrics.getByText('Время замыкания реле',{exact:true}).isVisible());
+    assert.equal(await metrics.getByText('Средняя модуляция',{exact:true}).count(),0);
     await assertFits(view,'reserve statistics');
     await view.locator('[data-bs-boiler="main"]').click();
     await view.locator('[data-bs-days="1"]').click();

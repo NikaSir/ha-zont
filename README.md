@@ -6,7 +6,7 @@
 
 ZONT Local & UI for Home Assistant.
 
-UI **0.12.0-beta018 / b060** provides five tabs: Обзор, Климат, Зоны, Статистика, Настройка. The Overview shows first-floor, second-floor, outdoor and DHW temperatures in that order, a 24-hour Recorder chart flanked by boiler states and supply and pressure readings, plus circuit and electric heating states. A collapsible ZONT diagnostics card is the last section of Обзор. Статистика groups the equipment summary and the measurement history. Журнал opens the 24-hour living-room history directly. Настройка stores the display mode in the current browser.
+UI **0.12.0-beta019 / b061** provides five tabs: Обзор, Климат, Зоны, Статистика, Настройка. The Overview shows first-floor, second-floor, outdoor and DHW temperatures in that order, a 24-hour Recorder chart flanked by boiler states and supply and pressure readings, plus circuit and electric heating states. A collapsible ZONT diagnostics card is the last section of Обзор. Статистика groups the equipment summary and the measurement history. Журнал opens the 24-hour living-room history directly. Настройка stores the display mode in the current browser.
 
 The Overview's **Вид** buttons remember the selected layout in each browser. Press the active device icon again to return to automatic layout. **Авто** is the default and selects desktop at a panel width of 900 CSS pixels, taking the Home Assistant sidebar into account. **Телефон** uses a compact work area and bottom navigation. **ПК** places the tabs above the work area. At a desktop panel width of at least 900 CSS pixels, Home Assistant NikaS and the tabs share a header row. The brand opens the parent dashboard and shows versions in a tooltip. The Overview puts readings at the top, then the full-width 24-hour chart. Below the chart, desktop view places circuits alongside the equipment and electric heating column.
 
@@ -14,17 +14,35 @@ The integration collects main and reserve boiler activity independently, retains
 
 ## Boiler statistics
 
-Statistics shows observed activations, active time, mean completed cycle, short
-cycles, activity as a percentage of known time, and time-weighted modulation.
-Unknown, unavailable, controller-offline and HA restart intervals break
-continuity. Recovery into an active state does not count as an activation.
-The interface reports actual coverage, including incomplete 30-day history.
+Statistics uses the same operating signals as the Overview:
+
+| Boiler | Signal | Meaning of active time and starts |
+| --- | --- | --- |
+| Main gas boiler | eBUS modulation above 0% | Burner operation reported by the controller. A start is an observed transition from 0% to positive modulation. |
+| Reserve electric boiler | Closed ZONT relay 8 | Command to switch on the electric boiler. A start is an observed closure. Actual electrical load requires separate current or power telemetry. |
+
+Statistics shows observed starts, active time, mean completed cycle, short
+cycles and activity as a percentage of observed time. For the gas boiler it
+also shows time-weighted modulation. Stale, unavailable and unknown readings,
+loss of controller connectivity and HA restarts break continuity. Each live
+report is valid for up to 120 seconds. Unchanged values stay fresh when Home
+Assistant receives a new report. Backfill uses stored Recorder rows with the
+same 120-second limit. Recorder may omit unchanged reports, which leaves gaps
+even when the live values had remained stable. The panel shows the duration
+and share of the selected period covered by observations.
+When a signal recovers in its active state, the interval can contribute active
+time from recovery onward. A start requires a known inactive-to-active transition.
+
+Home Assistant administrators can open **История по прежним источникам** for
+earlier observations within the selected period. Older archives can contain
+either a burner signal or circuit activity. The current signal has its own
+totals and coverage, and a cycle requires a continuous observation of one source.
 
 The short-cycle threshold defaults to 180 seconds and is adjustable through
 the integration options. Three consecutive complete short cycles in the last
-hour produce an in-panel warning. For circuit activity this is a warning about
-frequent circuit activation; the UI does not claim that burner cycling was
-measured. Missing flame and operating-mode sources are explicit in diagnostics.
+hour produce an in-panel warning about burner cycles or short relay closures,
+depending on the selected boiler. Diagnostics shows the entity used for the
+calculation and any available information about the current reading.
 
 The optional notification centre is currently not called: the available centre
 contract has no boiler-condition resolution type. The panel reports whether the
