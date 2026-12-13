@@ -796,19 +796,31 @@ async function mountOverviewFixture(page,width,light) {
     await previous.locator('summary').click();
     assert.ok(await previous.getByText('Прежний сигнал ZONT',{exact:false}).first().isVisible());
     await assertFits(view,'statistics with expanded earlier observations');
-    await previous.locator('summary').click();
     const diagnostics=view.locator('[data-detail="statistics-main"]');
     await diagnostics.locator('summary').click();
     await page.evaluate(()=>{
-     window.statsDetails=window.testPanel.shadowRoot.querySelector('[data-detail="statistics-main"]');
-     window.testPanel._render();
+     const panel=window.testPanel;
+     window.statsDetails=panel.shadowRoot.querySelector('[data-detail="statistics-main"]');
+     window.previousStatsDetails=panel.shadowRoot.querySelector('[data-detail="statistics-previous-main"]');
+     panel._render();
     });
     assert.ok(await diagnostics.evaluate(node=>node.open&&node===window.statsDetails),'statistics retains open details and DOM');
     await view.locator('[data-bs-days="7"]').click();
     await page.waitForFunction(()=>window.testPanel.__bsData?.data?.days===7&&!window.testPanel.__bsData.loading);
+    await page.evaluate(()=>{
+     const panel=window.testPanel;
+     const callWS=panel.hass.callWS;
+     panel.hass={...panel.hass,callWS:request=>request.type==='zont_local/boiler_statistics'&&request.days===30
+      ? new Promise(resolve=>{window.finishStatisticsPeriod=()=>resolve(callWS(request));}) : callWS(request)};
+    });
     await view.locator('[data-bs-days="30"]').click();
-    await page.waitForFunction(()=>window.testPanel.__bsData?.data?.days===30&&!window.testPanel.__bsData.loading);
-    assert.ok(await diagnostics.evaluate(node=>node.open),'period switch preserves disclosure');
+    await previous.getByText('Загружаю историю выбранного периода…').waitFor();
+    assert.ok(await diagnostics.evaluate(node=>node.open&&node===window.statsDetails),'pending period preserves diagnostics');
+    assert.ok(await previous.evaluate(node=>node.open&&node===window.previousStatsDetails),'pending period preserves the archive disclosure');
+    await page.evaluate(()=>window.finishStatisticsPeriod());
+    await page.waitForFunction(()=>window.testPanel.shadowRoot.querySelectorAll('.bs-chart rect').length===30);
+    assert.ok(await diagnostics.evaluate(node=>node.open&&node===window.statsDetails),'period switch preserves diagnostics');
+    assert.ok(await previous.evaluate(node=>node.open&&node===window.previousStatsDetails),'period switch preserves the archive disclosure');
     await view.locator('[data-bs-boiler="reserve"]').click();
     await view.locator('.bs-head').getByText('Резервный котёл',{exact:true}).waitFor();
     assert.ok(await metrics.getByText('Время замыкания реле',{exact:true}).isVisible());

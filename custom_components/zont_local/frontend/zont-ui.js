@@ -3702,14 +3702,17 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
       metric('Доля активности', finite(val('duty_percent')) ? number(s.duty_percent) + ' %' : 'Нет данных', 'От времени с достоверными данными') +
       (relay ? '' : metric('Средняя модуляция', finite(val('modulation_percent')) ? number(s.modulation_percent) + ' %' : 'Нет данных', burner ? 'С учётом времени работы горелки' : 'С учётом времени активности')) + '</div>';
     const line = (name, value) => `<div class="bs-source"><span>${esc(name)}</span><strong>${esc(value || 'Нет данных')}</strong></div>`;
-    const priorRows = (state.data && Array.isArray(boiler.previous_sources) ? boiler.previous_sources : []).map(previous => {
+    const priorPeriods = Array.isArray(boiler.previous_sources) ? boiler.previous_sources : [];
+    const priorRows = (state.data ? priorPeriods : []).map(previous => {
       const observed = previous.summary || {};
       const priorSignal = operatingSignals[previous.signal_kind] || historicalSignals[previous.signal_kind];
       const end = finite(previous.ended_at) ? ` · до ${formatStamp(previous.ended_at * 1000, this._hass)}` : '';
       return line((priorSignal?.label || 'Прежний сигнал ZONT') + end,
         `${priorSignal?.time || 'Время активности'} ${duration(observed.active_seconds)} · ${priorSignal?.count || 'Переходы выкл. → вкл.'} ${number(observed.activations)} · ${duration(observed.known_seconds)} с данными`);
     }).join('');
-    const previous = priorRows ? `<details class="ht-card" data-detail="statistics-previous-${selected}"><summary>История по прежним источникам</summary><div class="ht-detail">${priorRows}<small>Прежний сигнал ZONT мог отражать состояние контура или горелки. Наблюдения по каждому источнику показаны отдельно.</small></div></details>` : '';
+    const priorContent = priorRows ? priorRows + '<small>Прежний сигнал ZONT мог отражать состояние контура или горелки. Наблюдения по каждому источнику показаны отдельно.</small>'
+      : state.loading && priorPeriods.length ? '<small>Загружаю историю выбранного периода…</small>' : '';
+    const previous = priorContent ? `<details class="ht-card" data-detail="statistics-previous-${selected}"><summary>История по прежним источникам</summary><div class="ht-detail">${priorContent}</div></details>` : '';
     const notification = data.notification_status === 'unsupported' ? 'Центр не поддерживает события котла' : 'Центр уведомлений не подключён';
     const modulation = operating ? work?.reading : finite(boiler.current?.modulation) ? `${number(boiler.current.modulation)} %` : null;
     const diagnostics = `<details class="ht-card" data-detail="statistics-${selected}"><summary>Источники и качество данных</summary><div class="ht-detail">` +
@@ -3731,7 +3734,7 @@ if (!installV095()) customElements.whenDefined(ELEMENT_NAME).then(() => installV
       `<div class="bs-note${tone}" role="status">${status}</div>` + refresh +
       `<div class="bs-coverage">Учтено ${number(known ? s.coverage_percent : 0)} % периода · ${duration(known ? s.known_seconds : 0)} с данными</div>` + metrics +
       `<section class="ht-card ht-pad"><div class="ht-head">${signal.count} по интервалам</div>${this._boilerCountChart(s, signal)}</section>` +
-      previous + warnings + diagnostics + equipment;
+      `<div>${previous}</div><div>${warnings}</div>` + diagnostics + equipment;
   };
 })();
 // END custom_components/zont_local/frontend/boiler-statistics.js
