@@ -1,0 +1,190 @@
+{
+  "schema": "nikas-branch-archive-v1",
+  "repository": "NikaSir/ha-zont",
+  "created_date": "2026-12-20",
+  "group": "B",
+  "archive_branch": "archive/group-b-2026-12-20",
+  "warning": "Архив исходных Git-коммитов. Не сливать с main. Не удалять без независимого git bundle.",
+  "branches": [
+    {
+      "name": "chore/nikas-brand-refresh-20260902-v2",
+      "sha": "a0520eb09a7acb6311ec24f70150a56688c777a8",
+      "merged_pr": 30,
+      "squash_merge_sha": "b97cfebc24f928c105ea12832083c955f176d5c7"
+    },
+    {
+      "name": "codex/fleet-maintenance-20260914",
+      "sha": "b627365de33b99d6f542bd67808b61bd1cb514b1",
+      "merged_pr": 35,
+      "squash_merge_sha": "c1cf209562850ccb9b42fec7fb2fafb6a7940016"
+    },
+    {
+      "name": "codex/hierarchical-title-navigation",
+      "sha": "408320f6555fa8139caa89b56d09ab94b4aa5795",
+      "merged_pr": 34,
+      "squash_merge_sha": "508f4f3db76bc60be42fb644eba23b5737cfd62d"
+    },
+    {
+      "name": "codex/pin-standard-documents-20260913",
+      "sha": "9ad57b465714beb4c49b76d91456eb83609a385d",
+      "merged_pr": 33,
+      "squash_merge_sha": "012d1841b7aeee0c6bf40079e61dddabd5840e12"
+    },
+    {
+      "name": "codex/restore-standalone-zont-0.8.17",
+      "sha": "2df4c4e7b79f0e74520cd43f31d6722c2f4e70f2",
+      "merged_pr": 21,
+      "squash_merge_sha": "6dd64af1a87bd2d75dce50cb8cb00c0a16209c46"
+    },
+    {
+      "name": "codex/restore-zont-overview-0.8.16",
+      "sha": "71465dbacf8dfa866f8d91f0baa11109e14cb7c5",
+      "merged_pr": 20,
+      "squash_merge_sha": "05a17c66c95eb2b187a45729137a3b29ff1d5beb"
+    },
+    {
+      "name": "codex/zont-ui-0.8.10",
+      "sha": "66a4848e0e24f868de046c09339ca162c18131e8",
+      "merged_pr": 9,
+      "squash_merge_sha": "6983406444a43232c01f8149320aa8919a2aa431"
+    },
+    {
+      "name": "codex/zont-ui-0.8.11",
+      "sha": "10bfad1cb62670af230d7e1f2f584414c12f54b3",
+      "merged_pr": 10,
+      "squash_merge_sha": "8e84cbbeeea954d4e20f1e7d71069b30da2bd853"
+    },
+    {
+      "name": "codex/zont-ui-0.8.12",
+      "sha": "016e339f1b2f73de687f5f27ca17288e79b00461",
+      "merged_pr": 11,
+      "squash_merge_sha": "5cecda3167a11846fb642edc7b581926e1f88c18"
+    },
+    {
+      "name": "codex/zont-ui-0.8.13",
+      "sha": "a56443bc3ef6b3a534e7899a6a50987244deb46e",
+      "merged_pr": 12,
+      "squash_merge_sha": "dcb869c81ad60247e26771641ad221ab2fb1f0bd"
+    },
+    {
+      "name": "codex/zont-ui-0.8.14",
+      "sha": "fb26e30bf37b7c8d7cacbffc426daecbbd8323bb",
+      "merged_pr": 13,
+      "squash_merge_sha": "e349d06d85d4eb95f42ee63ea9fa0b2bfa82a55c"
+    },
+    {
+      "name": "codex/zont-ui-0.8.15",
+      "sha": "0d5f7c6f4be2774df171130cb2abf759b8d155c2",
+      "merged_pr": 19,
+      "squash_merge_sha": "6014d0048e01732927fb9e58f693c445748d50f9"
+    },
+    {
+      "name": "codex/zont-ui-0.8.9",
+      "sha": "d85f71cbd286c84772154ce57e763683eea2257c",
+      "merged_pr": 8,
+      "squash_merge_sha": "b414d3f475ed5a5f0bafc68451516344c61f6f3b"
+    },
+    {
+      "name": "codex/zont-ui-0.9.5-v22",
+      "sha": "f4341f3cb2358fbf936dc869ad1e01729416c09a",
+      "merged_pr": 31,
+      "squash_merge_sha": "e8f64b86e35c0f95c19c3bf8d14f4ae8b4fee426"
+    },
+    {
+      "name": "docs/specialized-panel-shell-v1",
+      "sha": "193119a39c2942de099da241982bbb2710cbf276",
+      "merged_pr": 14,
+      "squash_merge_sha": "1ef57de8267e827043bd6e47122ddc724d932c04"
+    },
+    {
+      "name": "docs/specialized-panel-shell-v1-1",
+      "sha": "a24a699a8e67d09b41a541f89a5fc4108862856e",
+      "merged_pr": 15,
+      "squash_merge_sha": "dbedfbbbeffd3a92b80c94684c6f101c55d49cd2"
+    },
+    {
+      "name": "docs/specialized-panel-standard-v1-5",
+      "sha": "f8e4b48f708740307a844b84d6c21ae85760446c",
+      "merged_pr": 22,
+      "squash_merge_sha": "afa912cc2ec4d604939c0b0093ac6f380e005384"
+    },
+    {
+      "name": "docs/specialized-panel-standard-v12",
+      "sha": "027e8c3c9623a678ca928b7c22d471c9e019d5a3",
+      "merged_pr": 16,
+      "squash_merge_sha": "3a35771db8c8deddc6abfcd3a56176a50e9c524f"
+    },
+    {
+      "name": "feat/unified-integration-icon-20260902",
+      "sha": "f9027437d95e29cca5d63c05d944eb1d2b08eeaf",
+      "merged_pr": 28,
+      "squash_merge_sha": "c2cc91177023babc831b2b3e7243d3aad85c0950"
+    },
+    {
+      "name": "feature/zont-ui-v082-hydraulic-overview",
+      "sha": "0315b3e7d9d93e3fde82aaca3ac5fb5680369bf9",
+      "merged_pr": 1,
+      "squash_merge_sha": "e43d3052c911fcc5517b8ac21f73ae969eedd864"
+    },
+    {
+      "name": "feature/zont-ui-v083-mobile-hydraulics",
+      "sha": "6c9ea8d8b652d6a0692bde5ddaa49dc18e791f69",
+      "merged_pr": 2,
+      "squash_merge_sha": "12325ce2efc7be25f1efcb02204bc31300d3d6a2"
+    },
+    {
+      "name": "feature/zont-ui-v084-one-screen",
+      "sha": "7e9d1eb3be7619434b86b61f9a9c55588a6b512c",
+      "merged_pr": 3,
+      "squash_merge_sha": "d87ac38c15fdd98e217918381c6cc457bf972640"
+    },
+    {
+      "name": "feature/zont-ui-v085-readable-mobile",
+      "sha": "69c9b107fafa9a4cc87edf8eef586047263abbff",
+      "merged_pr": 4,
+      "squash_merge_sha": "04bab6a6948edc712936391d8134713944833548"
+    },
+    {
+      "name": "fix/a16-zont-data-truth",
+      "sha": "d1a1da63e3a78d41b5cd91b39d5f710c13d0fee7",
+      "merged_pr": 32,
+      "squash_merge_sha": "a96d8169d9be9a96617f186cfabd1fe2abad0efb"
+    },
+    {
+      "name": "rebuild/zont-rules-1.17",
+      "sha": "f77cf400934aa0ed62bbcc66f521b2fecb88e937",
+      "merged_pr": 25,
+      "squash_merge_sha": "aef1dcdea113e077356e4efec343bee0e220b4f9"
+    },
+    {
+      "name": "rebuild/zont-ui-next",
+      "sha": "e25c7de208a028b556f1733843f5e22cda552a66",
+      "merged_pr": 27,
+      "squash_merge_sha": "f4bb6d2fcca38a398739bca87e86c69cebcd67e1"
+    },
+    {
+      "name": "ui-v0.8.6-light-hydroseparator",
+      "sha": "077f7a2279ddd098ad9e25ba71b0fdd03dc9ea28",
+      "merged_pr": 5,
+      "squash_merge_sha": "45427464a01228ec59a40780294ced24982605af"
+    },
+    {
+      "name": "ui-v0.8.7-readable-wide-text",
+      "sha": "9562cfa13f1982531f8a29faca8222daf897a30d",
+      "merged_pr": 6,
+      "squash_merge_sha": "3df0ace26e4c3f9a94d9e5103d13baa5efc88c8d"
+    },
+    {
+      "name": "ui-v0.8.8-mixer-motion-state",
+      "sha": "56ddd7c98fbfb18310b7b8c54ccb9bc072234105",
+      "merged_pr": 7,
+      "squash_merge_sha": "a674969303cda3eee3d9275f1ebe683d51c5d2ee"
+    },
+    {
+      "name": "ui/lider-title-plaque-v1.8",
+      "sha": "496ddaa54b070c5845d4de29a29c82292cf66f66",
+      "merged_pr": 26,
+      "squash_merge_sha": "7316ee4c7950cedc32a33102048054e0846e1054"
+    }
+  ]
+}
